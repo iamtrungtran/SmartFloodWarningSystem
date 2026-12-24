@@ -1,0 +1,1869 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Flood Warning & Safe Routing Network</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --avocado-primary: #9ACD32;
+      --avocado-dark: #6B8E23;
+      --avocado-light: #B8D462;
+      --avocado-glow: rgba(154, 205, 50, 0.4);
+      --slate-900: #0f172a;
+      --slate-800: #1e293b;
+      --slate-700: #334155;
+      --slate-600: #475569;
+      --slate-300: #cbd5e1;
+      --slate-100: #f1f5f9;
+      --card-bg: #1a2332;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: flex;
+      flex-direction: row;
+      height: 100vh;
+      background: linear-gradient(135deg, #0f172a 0%, #1a2332 100%);
+      background-attachment: fixed;
+      color: var(--slate-100);
+      overflow: hidden;
+      position: relative;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image:
+        radial-gradient(circle at 20% 50%, rgba(154, 205, 50, 0.08) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(107, 142, 35, 0.06) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ═══════════════════════════════════════════════════
+       LEFT CONTROL PANEL (Thanh điều khiển trái)
+       ═══════════════════════════════════════════════════ */
+    #control-panel {
+      width: 280px;
+      background: linear-gradient(180deg, #1e293b 0%, #1a2332 100%);
+      border-right: 1px solid rgba(154, 205, 50, 0.2);
+      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.4), 0 0 30px rgba(154, 205, 50, 0.08);
+      display: flex;
+      flex-direction: column;
+      z-index: 999;
+      position: relative;
+      overflow-y: auto;
+    }
+
+    .title-box {
+      padding: 20px 16px;
+      border-bottom: 1px solid rgba(154, 205, 50, 0.2);
+      flex-shrink: 0;
+    }
+
+    .title-box h1 {
+      font-size: 1.1rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      letter-spacing: -0.02em;
+      text-shadow: 0 0 20px rgba(154, 205, 50, 0.3);
+      margin-bottom: 6px;
+    }
+
+    .title-box p {
+      font-size: 0.72rem;
+      color: var(--avocado-light);
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .controls-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      flex-shrink: 0;
+    }
+
+    /* Header được ẩn */
+    header {
+      display: none;
+    }
+
+    .btn {
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      width: 100%;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px) scale(1.02);
+    }
+
+    .btn-pick {
+      background: var(--slate-700);
+      color: white;
+      border-color: var(--slate-600);
+    }
+    .btn-pick.active {
+      background: var(--avocado-primary);
+      color: #0f172a;
+      border-color: var(--avocado-dark);
+      box-shadow: 0 0 16px var(--avocado-glow), 0 4px 12px rgba(0, 0, 0, 0.3);
+      font-weight: 700;
+    }
+
+    .btn-route {
+      background: linear-gradient(135deg, var(--avocado-primary) 0%, var(--avocado-dark) 100%);
+      color: #0f172a;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(154, 205, 50, 0.3);
+    }
+    .btn-route:hover {
+      background: linear-gradient(135deg, #B8D462 0%, var(--avocado-primary) 100%);
+      box-shadow: 0 0 20px var(--avocado-glow), 0 6px 16px rgba(0, 0, 0, 0.4);
+      transform: translateY(-2px) scale(1.03);
+    }
+
+    /* ── Vùng bản đồ ── */
+    #main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #map {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Glass morphism action guide box */
+    #action-guide-box {
+      position: absolute;
+      bottom: 24px;
+      left: 15px;
+      z-index: 999;
+      background: rgba(26, 35, 50, 0.85);
+      backdrop-filter: blur(12px) saturate(180%);
+      border: 1px solid rgba(154, 205, 50, 0.2);
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      max-width: 420px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 20px rgba(154, 205, 50, 0.1);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #action-guide-box:hover {
+      border-color: rgba(154, 205, 50, 0.4);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7), 0 0 30px rgba(154, 205, 50, 0.2);
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      font-size: 0.75rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+    .badge-info {
+      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+      color: white;
+    }
+    .badge-safe {
+      background: linear-gradient(135deg, var(--avocado-primary) 0%, var(--avocado-dark) 100%);
+      color: #0f172a;
+      animation: gentlePulse 2s ease-in-out infinite;
+    }
+    .badge-reroute {
+      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+      color: #422006;
+    }
+    .badge-error {
+      background: linear-gradient(135deg, #f87171 0%, #ef4444 100%);
+      color: white;
+    }
+
+    @keyframes gentlePulse {
+      0%, 100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 12px rgba(154, 205, 50, 0.4); }
+      50% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 20px rgba(154, 205, 50, 0.6); }
+    }
+
+    .route-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(154, 205, 50, 0.2);
+      font-size: 0.75rem;
+    }
+    .metric-item b {
+      color: var(--avocado-primary);
+      font-size: 0.9rem;
+      font-weight: 700;
+      display: block;
+      margin-top: 2px;
+      font-family: 'Inter', monospace;
+    }
+
+    /* Vùng tính năng bổ sung trong panel trái */
+    #panel-features-slot {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 0 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-card {
+      background: rgba(26, 35, 50, 0.85);
+      border: 1px solid rgba(154, 205, 50, 0.18);
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .panel-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--avocado-light);
+      background: rgba(15, 23, 42, 0.45);
+      border-bottom: 1px solid rgba(154, 205, 50, 0.15);
+    }
+
+    /* ── Feed cảnh báo ── */
+    #alert-feed {
+      max-height: 190px;
+      overflow-y: auto;
+    }
+
+    .feed-empty {
+      padding: 14px 12px;
+      font-size: 0.72rem;
+      color: var(--slate-300);
+      text-align: center;
+      font-style: italic;
+    }
+
+    .feed-item {
+      display: flex;
+      gap: 9px;
+      padding: 9px 12px;
+      border-left: 3px solid transparent;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      cursor: pointer;
+      transition: background 0.18s ease;
+      animation: feedIn 0.3s ease;
+    }
+    .feed-item:last-child { border-bottom: none; }
+    .feed-item:hover { background: rgba(154, 205, 50, 0.08); }
+
+    @keyframes feedIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .feed-item.level-critical { border-left-color: #ef4444; }
+    .feed-item.level-warning  { border-left-color: #eab308; }
+    .feed-item.level-offline  { border-left-color: #64748b; }
+    .feed-item.level-safe     { border-left-color: #9ACD32; }
+
+    .feed-icon {
+      font-size: 0.8rem;
+      line-height: 1.25;
+      flex-shrink: 0;
+    }
+
+    .feed-content { flex: 1; min-width: 0; }
+
+    .feed-title {
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--slate-100);
+      margin-bottom: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .feed-desc {
+      font-size: 0.68rem;
+      color: var(--slate-300);
+      line-height: 1.3;
+    }
+
+    .feed-time {
+      font-size: 0.64rem;
+      color: var(--slate-600);
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      padding-top: 1px;
+    }
+
+    .feed-count {
+      background: rgba(154, 205, 50, 0.18);
+      color: var(--avocado-light);
+      border-radius: 20px;
+      padding: 1px 7px;
+      font-size: 0.65rem;
+      font-weight: 700;
+      min-width: 20px;
+      text-align: center;
+    }
+
+    /* ── Simulator card ── */
+    #sim-card select {
+      width: 100%;
+      padding: 7px 10px;
+      background: var(--slate-800);
+      border: 1px solid rgba(154,205,50,0.25);
+      border-radius: 7px;
+      color: var(--slate-100);
+      font-size: 0.72rem;
+      outline: none;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    #sim-card select:focus { border-color: var(--avocado-primary); }
+
+    .sim-btn-row { display: flex; gap: 7px; }
+
+    .btn-sim-start {
+      flex: 1;
+      padding: 8px 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--avocado-primary) 0%, var(--avocado-dark) 100%);
+      color: #0f172a;
+      letter-spacing: 0.03em;
+      transition: all 0.2s;
+      box-shadow: 0 2px 8px rgba(154,205,50,0.25);
+    }
+    .btn-sim-start:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .btn-sim-start:disabled { opacity: 0.4; cursor: not-allowed; transform: none; filter: none; }
+
+    .btn-sim-stop {
+      flex: 1;
+      padding: 8px 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%);
+      color: #fff;
+      letter-spacing: 0.03em;
+      transition: all 0.2s;
+      box-shadow: 0 2px 8px rgba(239,68,68,0.25);
+    }
+    .btn-sim-stop:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .btn-sim-stop:disabled { opacity: 0.35; cursor: not-allowed; transform: none; filter: none; }
+
+    #sim-status-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      font-size: 0.69rem;
+      color: var(--slate-300);
+    }
+    #sim-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--slate-600);
+      flex-shrink: 0;
+      transition: background 0.4s;
+    }
+    #sim-dot.running {
+      background: var(--avocado-primary);
+      animation: sim-pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes sim-pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(154,205,50,0.6); }
+      50%      { box-shadow: 0 0 0 5px rgba(154,205,50,0); }
+    }
+
+    /* Nút đặt lại kết quả mô phỏng */
+    .btn-sim-reset {
+      width: 100%;
+      margin-top: 8px;
+      padding: 7px 0;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border-radius: 7px;
+      cursor: pointer;
+      background: rgba(51, 65, 85, 0.55);
+      color: var(--slate-300);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.2s;
+    }
+    .btn-sim-reset:hover {
+      color: var(--avocado-light);
+      border-color: rgba(154, 205, 50, 0.55);
+      background: rgba(154, 205, 50, 0.12);
+    }
+    .btn-sim-reset:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      color: var(--slate-600);
+      border-color: rgba(148, 163, 184, 0.2);
+      background: rgba(51, 65, 85, 0.3);
+    }
+
+    /* ── Widget thời tiết ── */
+    #weather-refresh-btn {
+      background: transparent;
+      border: none;
+      color: var(--slate-300);
+      font-size: 0.85rem;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 4px;
+      transition: all 0.2s;
+    }
+    #weather-refresh-btn:hover {
+      color: var(--avocado-light);
+      background: rgba(154, 205, 50, 0.15);
+    }
+    #weather-refresh-btn.spinning { animation: spin 0.8s linear infinite; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #weather-body { padding: 11px 12px 12px; }
+
+    .weather-loading,
+    .weather-error {
+      font-size: 0.72rem;
+      color: var(--slate-300);
+      font-style: italic;
+      text-align: center;
+      padding: 6px 0;
+    }
+    .weather-error { color: #fbbf24; font-style: normal; }
+
+    .weather-now {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+
+    .weather-emoji { font-size: 1.7rem; line-height: 1; }
+
+    .weather-temp {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--slate-100);
+    }
+    .weather-temp small {
+      font-size: 0.9rem;
+      font-weight: 600;
+      vertical-align: top;
+    }
+
+    .weather-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      font-size: 0.68rem;
+      color: var(--slate-300);
+      line-height: 1.3;
+    }
+    .weather-condition {
+      font-weight: 600;
+      color: var(--avocado-light);
+      font-size: 0.72rem;
+    }
+
+    /* Thanh mưa 6 giờ tới */
+    .rain-bars {
+      display: flex;
+      gap: 3px;
+      align-items: flex-end;
+      height: 34px;
+      padding: 4px 0 0;
+      margin-bottom: 4px;
+    }
+    .rain-bar-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 2px;
+    }
+    .rain-bar {
+      width: 100%;
+      border-radius: 2px 2px 0 0;
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      min-height: 2px;
+      transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .rain-bar.heavy { background: linear-gradient(180deg, #fb923c, #ea580c); }
+    .rain-bar-hr {
+      font-size: 0.55rem;
+      color: var(--slate-600);
+      font-variant-numeric: tabular-nums;
+    }
+    .rain-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.62rem;
+      color: var(--slate-600);
+      margin-bottom: 8px;
+    }
+
+    .weather-risk {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 8px 9px;
+      border-radius: 7px;
+      font-size: 0.69rem;
+      line-height: 1.35;
+      border: 1px solid transparent;
+    }
+    .weather-risk.risk-low {
+      background: rgba(154, 205, 50, 0.1);
+      border-color: rgba(154, 205, 50, 0.3);
+      color: var(--avocado-light);
+    }
+    .weather-risk.risk-mid {
+      background: rgba(234, 179, 8, 0.12);
+      border-color: rgba(234, 179, 8, 0.35);
+      color: #fbbf24;
+    }
+    .weather-risk.risk-high {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+    .weather-risk b { font-weight: 700; }
+
+    .weather-footnote {
+      margin-top: 7px;
+      font-size: 0.62rem;
+      color: var(--slate-600);
+      text-align: right;
+    }
+
+    /* Scrollbar mảnh cho các khối cuộn trong panel */
+    #alert-feed::-webkit-scrollbar,
+    #panel-features-slot::-webkit-scrollbar { width: 5px; }
+    #alert-feed::-webkit-scrollbar-track,
+    #panel-features-slot::-webkit-scrollbar-track { background: transparent; }
+    #alert-feed::-webkit-scrollbar-thumb,
+    #panel-features-slot::-webkit-scrollbar-thumb {
+      background: rgba(154, 205, 50, 0.28);
+      border-radius: 3px;
+    }
+    #alert-feed::-webkit-scrollbar-thumb:hover,
+    #panel-features-slot::-webkit-scrollbar-thumb:hover { background: var(--avocado-primary); }
+
+    /* Refresh indicator với pulse animation */
+    #refresh-indicator {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.72rem;
+      color: var(--slate-300);
+      white-space: normal;
+      font-weight: 500;
+      margin-top: auto;
+      padding: 12px 16px;
+      border-top: 1px solid rgba(154, 205, 50, 0.15);
+      background: rgba(15, 23, 42, 0.4);
+      line-height: 1.35;
+      flex-shrink: 0;
+    }
+    #refresh-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--avocado-primary);
+      flex-shrink: 0;
+      transition: background 0.3s;
+      box-shadow: 0 0 8px var(--avocado-glow);
+      animation: dotPulse 2s ease-in-out infinite;
+    }
+    #refresh-dot.stale {
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+      animation: dotPulseRed 1.5s ease-in-out infinite;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.2); opacity: 0.8; }
+    }
+
+    @keyframes dotPulseRed {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.3); }
+    }
+
+    /* Toast với bounce animation */
+    #toast-container {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .toast {
+      background: rgba(26, 35, 50, 0.95);
+      backdrop-filter: blur(8px);
+      border-left: 4px solid #ef4444;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.8rem;
+      color: var(--slate-100);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      max-width: 320px;
+      animation: slideInBounce 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55), fadeOut 0.4s ease 4.6s forwards;
+      pointer-events: auto;
+    }
+    .toast.toast-warn { border-color: #fbbf24; }
+    .toast.toast-info { border-color: var(--avocado-primary); }
+
+    @keyframes slideInBounce {
+      0% { opacity: 0; transform: translateX(50px); }
+      60% { transform: translateX(-5px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes fadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; height: 0; padding: 0; margin: 0; }
+    }
+
+    /* ── Sidebar danh sách trạm bên trong control-panel ── */
+    #station-sidebar {
+      flex: 1;
+      overflow-y: auto;
+      border-top: 1px solid rgba(154, 205, 50, 0.2);
+      min-height: 0;
+    }
+    .sidebar-dot {
+      width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+      box-shadow: 0 0 6px currentColor;
+    }
+    .sidebar-station-meta {
+      color: var(--slate-300); display: flex; justify-content: space-between; margin-bottom: 5px;
+      font-weight: 500;
+    }
+    .sidebar-sparkline-wrap { width: 100%; height: 34px; }
+
+    /* ═══════════════════════════════════════════════════
+       SETTINGS (icon bánh răng góc phải dưới bản đồ)
+       ═══════════════════════════════════════════════════ */
+    #settings-fab {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1001;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1px solid rgba(154, 205, 50, 0.35);
+      background: rgba(26, 35, 50, 0.92);
+      backdrop-filter: blur(12px) saturate(180%);
+      color: var(--avocado-light);
+      font-size: 1.15rem;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(154, 205, 50, 0.12);
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #settings-fab:hover {
+      transform: rotate(45deg) scale(1.06);
+      border-color: var(--avocado-primary);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 26px var(--avocado-glow);
+    }
+    #settings-fab.active {
+      background: linear-gradient(135deg, var(--avocado-primary), var(--avocado-dark));
+      color: #0f172a;
+      border-color: var(--avocado-dark);
+    }
+
+    #settings-panel {
+      position: absolute;
+      bottom: 76px;
+      right: 20px;
+      z-index: 1002;
+      width: 340px;
+      max-height: calc(100vh - 100px);
+      display: flex;
+      flex-direction: column;
+      background: rgba(26, 35, 50, 0.96);
+      backdrop-filter: blur(12px) saturate(180%);
+      border: 1px solid rgba(154, 205, 50, 0.25);
+      border-radius: 14px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), 0 0 24px rgba(154, 205, 50, 0.12);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(10px) scale(0.97);
+      transform-origin: bottom right;
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.22s;
+    }
+    #settings-panel.open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+    }
+    #settings-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(154, 205, 50, 0.2);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--avocado-light);
+      flex-shrink: 0;
+    }
+    #settings-close-btn {
+      background: transparent;
+      border: none;
+      color: var(--slate-300);
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 4px;
+      line-height: 1;
+    }
+    #settings-close-btn:hover { background: rgba(154, 205, 50, 0.15); color: var(--avocado-light); }
+    #settings-panel-body {
+      overflow-y: auto;
+      padding: 6px 0 10px;
+    }
+    .settings-hint {
+      font-size: 0.7rem;
+      color: var(--slate-300);
+      padding: 4px 16px 10px;
+      line-height: 1.35;
+    }
+    .settings-station-row {
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+    .settings-station-row:last-child { border-bottom: none; }
+    .settings-station-name {
+      font-size: 0.77rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .sidebar-config-row {
+      display: flex; gap: 6px; margin-top: 2px; align-items: center;
+    }    .sidebar-height-input {
+      flex: 1; padding: 5px 8px; border-radius: 4px;
+      background: rgba(51, 65, 85, 0.6);
+      color: var(--slate-100);
+      border: 1px solid rgba(154, 205, 50, 0.3);
+      font-size: 0.75rem;
+      transition: all 0.2s;
+    }
+    .sidebar-height-input:focus {
+      outline: none;
+      border-color: var(--avocado-primary);
+      box-shadow: 0 0 8px var(--avocado-glow);
+    }
+    .sidebar-save-btn {
+      padding: 5px 10px; border-radius: 4px;
+      background: linear-gradient(135deg, #9ACD32, #7FAE1A);
+      color: #2d3436; border: none;
+      font-size: 0.75rem; font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .sidebar-save-btn:hover {
+      box-shadow: 0 0 12px var(--avocado-glow);
+      transform: translateY(-1px);
+    }
+    .sidebar-save-btn:active {
+      transform: translateY(0);
+    }
+    .sidebar-reset-btn {
+      padding: 5px 8px; border-radius: 4px;
+      background: rgba(51, 65, 85, 0.6);
+      color: var(--slate-300);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-size: 0.75rem; font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .sidebar-reset-btn:hover {
+      color: var(--avocado-light);
+      border-color: rgba(154, 205, 50, 0.55);
+      background: rgba(154, 205, 50, 0.12);
+    }
+    .settings-calib-actions {
+      padding: 0 16px 8px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .settings-reset-all-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 4px;
+      background: rgba(51, 65, 85, 0.6);
+      color: var(--slate-300);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-size: 0.72rem; font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .settings-reset-all-btn:hover {
+      color: var(--avocado-light);
+      border-color: rgba(154, 205, 50, 0.55);
+      background: rgba(154, 205, 50, 0.12);
+    }
+
+    /* Custom scrollbar cho sidebar */
+    #station-sidebar::-webkit-scrollbar { width: 6px; }
+    #station-sidebar::-webkit-scrollbar-track { background: transparent; }
+    #station-sidebar::-webkit-scrollbar-thumb {
+      background: rgba(154, 205, 50, 0.3); border-radius: 3px;
+    }
+    #station-sidebar::-webkit-scrollbar-thumb:hover { background: var(--avocado-primary); }
+
+    /* Vehicle select styling */
+    #vehicle-select {
+      width: 100%;
+      padding: 8px 12px; border-radius: 8px;
+      background: var(--slate-800); color: var(--slate-100);
+      border: 1px solid var(--slate-600);
+      font-size: 0.8rem; cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    #vehicle-select:hover { border-color: var(--avocado-primary); }
+    #vehicle-select:focus {
+      outline: none; border-color: var(--avocado-primary);
+      box-shadow: 0 0 12px var(--avocado-glow);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══════════ THANH ĐIỀU KHIỂN TRÁI ═══════════ -->
+  <aside id="control-panel">
+    <div class="title-box">
+      <h1>🌊 Smart Flood Warning</h1>
+      <p>Cảnh báo ngập úng &amp; định tuyến an toàn thông minh</p>
+    </div>
+
+    <div class="controls-bar">
+      <button id="btn-pick-start" class="btn btn-pick" onclick="setPickMode('start')">
+        📍 Chọn Điểm Xuất Phát
+      </button>
+      <button id="btn-pick-dest" class="btn btn-pick" onclick="setPickMode('dest')">
+        🏁 Chọn Điểm Đến
+      </button>
+      <button class="btn btn-route" onclick="calculateSmartRoute()">
+        ⚡ Định Tuyến Né Ngập
+      </button>
+      <!-- Dropdown phương tiện -->
+      <select id="vehicle-select">
+        <option value="motorcycle">🏍️ Xe Máy (Né 50m)</option>
+        <option value="car">🚗 Ô Tô (Né 70m)</option>
+        <option value="ambulance" selected>🚑 Xe Cứu Thương (Né 90m)</option>
+      </select>
+    </div>
+
+    <!-- Vùng tính năng bổ sung -->
+    <div id="panel-features-slot">
+
+      <!-- Feed cảnh báo -->
+      <section class="panel-card" id="alert-card">
+        <div class="panel-card-header">
+          <span>🔔 Cảnh Báo Gần Đây</span>
+          <span class="feed-count" id="alert-count">0</span>
+        </div>
+        <div id="alert-feed">
+          <div class="feed-empty">Chưa có sự kiện cảnh báo nào.</div>
+        </div>
+      </section>
+
+      <!-- Thời tiết & dự báo mưa -->
+      <section class="panel-card" id="weather-card">
+        <div class="panel-card-header">
+          <span>🌦️ Thời Tiết Đà Nẵng</span>
+          <button id="weather-refresh-btn" title="Làm mới dữ liệu" onclick="fetchWeather(true)">↻</button>
+        </div>
+        <div id="weather-body">
+          <div class="weather-loading">Đang tải dữ liệu thời tiết...</div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Chỉ báo trạng thái kết nối & thời gian refresh -->
+    <div id="refresh-indicator">
+      <div id="refresh-dot" class="stale"></div>
+      <span id="refresh-label">Chờ kết nối server...</span>
+    </div>
+  </aside>
+
+  <!-- ═══════════ VÙNG BẢN ĐỒ ═══════════ -->
+  <div id="main-area">
+    <div id="map"></div>
+
+    <button id="settings-fab" title="Trạm quan trắc &amp; cấu hình thông số" onclick="toggleSettingsPanel(event)">⚙️</button>
+
+    <!-- Popover cấu hình ẩn: gồm thông tin trạm + chiều cao lắp đặt -->
+    <div id="settings-panel">
+      <div id="settings-panel-header">
+        <span>📊 Trạm Quan Trắc &amp; Cấu Hình</span>
+        <button id="settings-close-btn" onclick="toggleSettingsPanel(event)">✕</button>
+      </div>
+      <div class="settings-hint">
+        Trạng thái từng trạm và khoảng cách từ đầu dò cảm biến xuống mặt đường.
+      </div>
+      <div id="settings-panel-body">
+        <!-- Mô phỏng trạm ảo -->
+        <section class="panel-card" id="sim-card" style="margin: 0 8px 10px; border-radius: 8px;">
+          <div class="panel-card-header">
+            <span>🧪 Mô Phỏng Trạm Ảo</span>
+            <span class="feed-count" id="sim-rounds">0</span>
+          </div>
+          <div style="padding: 10px 12px 11px;">
+            <select id="sim-scenario">
+              <option value="normal">🟢 Bình thường (nước thấp)</option>
+              <option value="rain" selected>🟡 Mưa dông (nước dâng nhanh)</option>
+              <option value="flood">🔴 Ngập nghiêm trọng (vượt ngưỡng)</option>
+            </select>
+            <div class="sim-btn-row">
+              <button id="btn-sim-start" class="btn-sim-start" onclick="startSimulator()">▶ Bắt đầu</button>
+              <button id="btn-sim-stop" class="btn-sim-stop" onclick="stopSimulator()" disabled>■ Dừng</button>
+            </div>
+            <div id="sim-status-row">
+              <div id="sim-dot"></div>
+              <span id="sim-status-label">Simulator đang tắt</span>
+            </div>
+            <button id="btn-sim-reset" class="btn-sim-reset" onclick="resetSimulationResults()"
+                    title="Dừng mô phỏng và xóa toàn bộ dữ liệu mực nước đã mô phỏng">
+              ↺ Đặt lại kết quả mô phỏng
+            </button>
+          </div>
+        </section>
+        <div class="settings-calib-actions">
+          <button class="settings-reset-all-btn" onclick="resetAllStationHeights()">↺ Đặt lại độ cao trạm ảo</button>
+        </div>
+        <div id="settings-stations-list"></div>
+      </div>
+    </div>
+
+    <div id="action-guide-box">
+      <div id="route-badge" class="status-badge badge-info">SẴN SÀNG</div>
+      <div id="guide-text" style="color: #cbd5e1; line-height: 1.4;">
+        Nhấn <b>"Chọn Điểm Xuất Phát"</b> và <b>"Chọn Điểm Đến"</b> ở thanh bên trái, rồi click vị trí trên bản đồ để bắt đầu.
+      </div>
+      <div id="route-metrics-box" class="route-metrics" style="display: none;">
+        <div>Quãng đường: <br><b id="metric-dist">0.0 km</b></div>
+        <div>Thời gian: <br><b id="metric-time">0 phút</b></div>
+        <div>Số lần rẽ: <br><b id="metric-turns">0 góc cua</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Container cho toast notifications -->
+  <div id="toast-container"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // Dùng origin của trang khi served qua HTTP (preview/dev server), fallback về 8000 cho file:// hoặc LAN
+    const API_BASE = (location.protocol === 'http:' || location.protocol === 'https:')
+      ? location.origin : 'http://127.0.0.1:8000';
+    const API_ENDPOINT = API_BASE + "/api/v1/stations/status";
+    const REFRESH_INTERVAL_MS = 8000;
+
+    // Biến toàn cục — map được gán sau khi window load
+    let map, latestStations = [], activeRouteLayer = null, activeRouteShadow = null, pickMode = null;
+    let startLatLng = null, destLatLng = null, startMarker = null, destMarker = null;
+    let stationMarkers = {}, stationCircles = {}, prevAlertLevels = {};
+
+    // ── SVG icon theo màu trạng thái (xanh bơ cho SAFE) ──
+    function makeStationIcon(color) {
+      const fill   = {green:'#9ACD32',yellow:'#eab308',red:'#ef4444',gray:'#64748b'}[color]||'#64748b';
+      const stroke = {green:'#6B8E23',yellow:'#713f12',red:'#7f1d1d',gray:'#1e293b'}[color]||'#1e293b';
+      return L.divIcon({
+        html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+          <defs>
+            <filter id="glow-${color}" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <path d="M14 2C7.4 2 2 7.6 2 14.4C2 22.8 14 34 14 34S26 22.8 26 14.4C26 7.6 20.6 2 14 2Z"
+                fill="${fill}" stroke="${stroke}" stroke-width="2" filter="${color==='green'?'url(#glow-green)':''}"/>
+          <circle cx="14" cy="14" r="5" fill="white" opacity="0.9"/></svg>`,
+        className:'', iconSize:[28,36], iconAnchor:[14,36], popupAnchor:[0,-38]
+      });
+    }
+
+    // ── Nội dung popup ──
+    function buildPopupHTML(st) {
+      const cfgMap = {
+        SAFE:    {bg:'#9ACD32',fg:'#0f172a',txt:'🟢 AN TOÀN'},
+        WARNING: {bg:'#eab308',fg:'#422006',txt:'🟡 CẢNH BÁO'},
+        CRITICAL:{bg:'#ef4444',fg:'white',  txt:'🔴 NGUY HIỂM'},
+        OFFLINE: {bg:'#64748b',fg:'white',  txt:'⚫ MẤT TÍN HIỆU'}
+      };
+      const cfg = cfgMap[st.alert_level] || cfgMap.OFFLINE;
+      let timeLabel = 'Chưa có dữ liệu';
+      if (st.seconds_since_last != null) {
+        const s = st.seconds_since_last;
+        timeLabel = s<60?`${s} giây trước`:s<3600?`${Math.floor(s/60)} phút trước`:`${Math.floor(s/3600)} giờ trước`;
+      }
+      const depthRow = st.alert_level!=='OFFLINE'
+        ? `<tr><td style="color:#666">💧 Mực nước:</td><td><b>${st.flood_depth_cm} cm</b></td></tr>`
+        : `<tr><td style="color:#666">💧 Mực nước:</td><td style="color:#999"><i>Không có dữ liệu</i></td></tr>`;
+      const batRow = st.battery_pct!=null
+        ? `<tr><td style="color:#666">🔋 Pin:</td><td><b>${st.battery_pct}%</b></td></tr>`:'';
+      const connColor = st.connection_status==='online'?'#9ACD32':'#94a3b8';
+      return `<div style="font-family:sans-serif;min-width:200px">
+        <b style="font-size:.9rem">${st.station_name}</b><br>
+        <span style="display:inline-block;margin:4px 0 6px;padding:2px 8px;border-radius:4px;font-weight:700;font-size:.72rem;background:${cfg.bg};color:${cfg.fg}">${cfg.txt}</span>
+        <table style="font-size:.8rem;border-collapse:collapse;width:100%">
+          ${depthRow}${batRow}
+          <tr><td style="color:#666">🕐 Cập nhật:</td><td><b>${timeLabel}</b></td></tr>
+          <tr><td style="color:#666">📡 Kết nối:</td><td><b style="color:${connColor}">${st.connection_status==='online'?'● Online':'● Offline'}</b></td></tr>
+        </table></div>`;
+    }
+
+    // ── Toast notification ──
+    function showToast(msg, type) {
+      const c = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `toast${type==='warn'?' toast-warn':type==='info'?' toast-info':''}`;
+      t.innerHTML = msg; c.appendChild(t);
+      setTimeout(()=>t.remove(), 5000);
+    }
+
+    // ── Render/update marker trạm ──
+    function renderStationMarkers(stations) {
+      stations.forEach(st => {
+        const icon = makeStationIcon(st.marker_color);
+        const popup = buildPopupHTML(st);
+        if (stationMarkers[st.station_id]) {
+          stationMarkers[st.station_id].setIcon(icon);
+          stationMarkers[st.station_id].setPopupContent(popup);
+        } else {
+          stationMarkers[st.station_id] = L.marker([st.latitude,st.longitude],{icon})
+            .addTo(map).bindPopup(popup);
+        }
+
+        // ── Vẽ vùng ngập circle (Hạng mục 2) ──
+        const curr = st.alert_level;
+        if (curr === 'CRITICAL') {
+          // Vùng nguy hiểm: đỏ, bán kính 90m
+          if (stationCircles[st.station_id]) {
+            stationCircles[st.station_id].setLatLng([st.latitude, st.longitude]);
+            stationCircles[st.station_id].setRadius(90);
+            stationCircles[st.station_id].setStyle({ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.15, weight: 2, opacity: 0.6 });
+          } else {
+            stationCircles[st.station_id] = L.circle([st.latitude, st.longitude], {
+              radius: 90,
+              color: '#ef4444',
+              fillColor: '#ef4444',
+              fillOpacity: 0.15,
+              weight: 2,
+              opacity: 0.6
+            }).addTo(map);
+          }
+        } else if (curr === 'WARNING') {
+          // Vùng cảnh báo: vàng, bán kính 60m
+          if (stationCircles[st.station_id]) {
+            stationCircles[st.station_id].setLatLng([st.latitude, st.longitude]);
+            stationCircles[st.station_id].setRadius(60);
+            stationCircles[st.station_id].setStyle({ color: '#eab308', fillColor: '#eab308', fillOpacity: 0.2, weight: 2, opacity: 0.7 });
+          } else {
+            stationCircles[st.station_id] = L.circle([st.latitude, st.longitude], {
+              radius: 60,
+              color: '#eab308',
+              fillColor: '#eab308',
+              fillOpacity: 0.2,
+              weight: 2,
+              opacity: 0.7
+            }).addTo(map);
+          }
+        } else {
+          // SAFE hoặc OFFLINE: xóa circle nếu có
+          if (stationCircles[st.station_id]) {
+            map.removeLayer(stationCircles[st.station_id]);
+            delete stationCircles[st.station_id];
+          }
+        }
+
+        const prev = prevAlertLevels[st.station_id];
+        if (prev!==undefined && prev!==curr) {
+          if (curr==='CRITICAL') showToast(`🔴 <b>${st.station_name}</b><br>Chuyển sang NGUY HIỂM! Mực nước: ${st.water_depth_cm} cm`,'error');
+          else if (curr==='WARNING') showToast(`🟡 <b>${st.station_name}</b><br>Mực nước đang dâng: ${st.water_depth_cm} cm`,'warn');
+          else if (curr==='OFFLINE'&&prev!=='OFFLINE') showToast(`⚫ <b>${st.station_name}</b><br>Mất tín hiệu trạm đo!`,'info');
+          else if (curr==='SAFE'&&(prev==='WARNING'||prev==='CRITICAL')) showToast(`🟢 <b>${st.station_name}</b><br>Mực nước về mức an toàn`,'info');
+          pushAlertEvent(st, prev, curr);
+        } else if (prev === undefined && (curr === 'CRITICAL' || curr === 'OFFLINE')) {
+          // Lần tải đầu: ghi nhận trạng thái đang có để feed không bị trống
+          pushAlertEvent(st, null, curr, true);
+        }
+        prevAlertLevels[st.station_id] = curr;
+      });
+    }
+
+    // ── Fetch API cập nhật bản đồ ──
+    async function fetchAndUpdateStations() {
+      const dot = document.getElementById('refresh-dot');
+      const lbl = document.getElementById('refresh-label');
+      try {
+        const res = await fetch(API_ENDPOINT);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        latestStations = data.stations;
+        renderStationMarkers(latestStations);
+        renderSidebar(latestStations);
+        refreshSparklines(latestStations);
+        const offCnt  = latestStations.filter(s=>s.connection_status==='offline').length;
+        const critCnt = latestStations.filter(s=>s.alert_level==='CRITICAL').length;
+        dot.className = (offCnt>0||critCnt>0)?'stale':'';
+        const now = new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        lbl.textContent = offCnt>0?`${offCnt} trạm mất tín hiệu — ${now}`:critCnt>0?`⚠ ${critCnt} điểm nguy hiểm — ${now}`:`Cập nhật lúc ${now}`;
+      } catch(err) {
+        dot.className='stale';
+        lbl.textContent='Không kết nối được server';
+      }
+    }
+
+    // ── 2. Khởi tạo Leaflet SAU KHI load xong (fix bản đồ đen) ──
+    window.addEventListener('load', function () {
+      map = L.map('map').setView([16.060, 108.219], 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+      map.invalidateSize();
+      fetchAndUpdateStations();
+      setInterval(fetchAndUpdateStations, REFRESH_INTERVAL_MS);
+      map.on('click', onMapClick);
+    });
+
+    function onMapClick(e) {
+      if (pickMode === 'start') {
+        startLatLng = e.latlng;
+        if (!startMarker) {
+          const startIcon = L.divIcon({
+            html: `<div style="width:36px;height:36px;background:linear-gradient(135deg,#9ACD32,#6B8E23);border:3px solid #fff;border-radius:50%;box-shadow:0 0 16px rgba(154,205,50,0.6),0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:18px;">📍</div>`,
+            className: '', iconSize: [36, 36], iconAnchor: [18, 18]
+          });
+          startMarker = L.marker(startLatLng, {draggable:true, icon:startIcon}).addTo(map)
+            .bindPopup('<b style="color:#9ACD32">📍 Điểm Xuất Phát</b>').openPopup();
+          startMarker.on('dragend', ev => { startLatLng = ev.target.getLatLng(); });
+        } else { startMarker.setLatLng(startLatLng); }
+        setPickMode(null); checkReady();
+      } else if (pickMode === 'dest') {
+        destLatLng = e.latlng;
+        if (!destMarker) {
+          const destIcon = L.divIcon({
+            html: `<div style="width:36px;height:36px;background:linear-gradient(135deg,#ef4444,#dc2626);border:3px solid #fff;border-radius:50%;box-shadow:0 0 16px rgba(239,68,68,0.6),0 4px 12px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:18px;">🏁</div>`,
+            className: '', iconSize: [36, 36], iconAnchor: [18, 18]
+          });
+          destMarker = L.marker(destLatLng, {draggable:true, icon:destIcon}).addTo(map)
+            .bindPopup('<b style="color:#ef4444">🏁 Điểm Cần Đến</b>').openPopup();
+          destMarker.on('dragend', ev => { destLatLng = ev.target.getLatLng(); });
+        } else { destMarker.setLatLng(destLatLng); }
+        setPickMode(null); checkReady();
+      }
+    }
+
+    function setPickMode(mode) {
+      pickMode = mode;
+      document.getElementById('btn-pick-start').classList.toggle('active', mode === 'start');
+      document.getElementById('btn-pick-dest').classList.toggle('active', mode === 'dest');
+      const badge = document.getElementById("route-badge");
+      const guide = document.getElementById("guide-text");
+      if (mode === 'start') {
+        badge.className = "status-badge badge-info"; badge.textContent = "ĐANG CHỌN XUẤT PHÁT";
+        guide.innerHTML = "👉 Nhấp chuột lên bản đồ tại vị trí <b>Xe cứu thương xuất phát</b>...";
+      } else if (mode === 'dest') {
+        badge.className = "status-badge badge-info"; badge.textContent = "ĐANG CHỌN ĐIỂM ĐẾN";
+        guide.innerHTML = "👉 Nhấp chuột lên bản đồ tại vị trí <b>Nạn nhân cần cấp cứu</b>...";
+      }
+    }
+
+    function checkReady() {
+      if (startLatLng && destLatLng) {
+        document.getElementById("route-badge").className = "status-badge badge-safe";
+        document.getElementById("route-badge").textContent = "ĐÃ ĐỦ 2 ĐIỂM";
+        document.getElementById("guide-text").innerHTML = "Đã xác định vị trí. Bấm nút <b>'⚡ Định Tuyến Né Ngập'</b> để tìm lộ trình.";
+      }
+    }
+
+    // ══════════════════════════════════════════════════════
+    // HẠNG MỤC 4 (1/2): Sparkline + Sidebar
+    // ══════════════════════════════════════════════════════
+    const SPARKLINE_HISTORY = {}; // { station_id: [depth...] }
+
+    function drawSparkline(canvas, values) {
+      if (!canvas || values.length < 2) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 250, h = canvas.clientHeight || 34;
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const min = Math.min(...values), max = Math.max(...values);
+      const range = (max - min) || 1, pad = 3;
+      const stepX = (w - pad*2) / (values.length - 1);
+      const rising = values[values.length-1] >= values[0];
+      const col = rising ? '#ef4444' : '#9ACD32';
+
+      ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      values.forEach((v, i) => {
+        const x = pad + i * stepX;
+        const y = h - pad - ((v - min) / range) * (h - pad*2);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const lastX = pad + (values.length-1) * stepX;
+      const lastY = h - pad - ((values[values.length-1] - min) / range) * (h - pad*2);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(lastX, lastY, 2.2, 0, Math.PI*2); ctx.fill();
+    }
+
+    // Giữ giá trị đang gõ dở, tránh bị chu kỳ refresh 8s xoá mất
+    const HEIGHT_DRAFT = {};
+
+    // Chỉ các trạm ảo thử nghiệm mới có chiều cao mặc định để reset
+    const RESETTABLE_STATIONS = new Set(['ST_01', 'ST_02', 'ST_03']);
+
+    function renderSidebar(stations) {
+      renderSettingsList(stations);
+    }
+
+    // ── Popover ⚙️: gộp thông tin trạm + cấu hình chiều cao lắp đặt ──
+    function renderSettingsList(stations) {
+      const list = document.getElementById('settings-stations-list');
+      if (!list) return;
+      const colorMap = { green:'#9ACD32', yellow:'#eab308', red:'#ef4444', gray:'#64748b' };
+      const levelTxt = { SAFE:'An toàn', WARNING:'Cảnh báo', CRITICAL:'Nguy hiểm', OFFLINE:'Mất tín hiệu' };
+
+      // Ghi nhớ ô đang được focus để khôi phục sau khi render lại
+      const active = document.activeElement;
+      const focusedId = (active && active.classList && active.classList.contains('sidebar-height-input'))
+        ? active.dataset.station : null;
+
+      list.innerHTML = stations.map(st => {
+        const c = colorMap[st.marker_color] || '#64748b';
+        const depthTxt = st.alert_level === 'OFFLINE' ? '—' : `${st.flood_depth_cm} cm`;
+        const heightVal = HEIGHT_DRAFT[st.station_id] !== undefined
+          ? HEIGHT_DRAFT[st.station_id]
+          : (st.installation_height_cm != null ? st.installation_height_cm : 100);
+        return `<div class="settings-station-row">
+          <div class="settings-station-name"><span class="sidebar-dot" style="background:${c}"></span>${st.station_name}</div>
+          <div class="sidebar-station-meta"><span>💧 ${depthTxt}</span><span style="color:${c}">${levelTxt[st.alert_level]||'—'}</span></div>
+          <div class="sidebar-sparkline-wrap"><canvas id="spark-${st.station_id}" style="width:100%;height:34px"></canvas></div>
+          <div class="sidebar-config-row" title="Khoảng cách từ mặt phát sóng cảm biến xuống mặt đường">
+            <span style="color:var(--slate-300);font-size:0.72rem">📏</span>
+            <input class="sidebar-height-input" type="number" step="0.5" min="10" max="1000"
+                   data-station="${st.station_id}" value="${heightVal}" placeholder="cao lắp đặt">
+            <span style="color:var(--slate-300);font-size:0.72rem">cm</span>
+            <button class="sidebar-save-btn" data-save="${st.station_id}">Lưu</button>
+            ${RESETTABLE_STATIONS.has(st.station_id)
+              ? `<button class="sidebar-reset-btn" data-reset="${st.station_id}" title="Khôi phục chiều cao mặc định của trạm ảo">↺</button>`
+              : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+      // Gắn sự kiện cho ô nhập + nút Lưu
+      list.querySelectorAll('.sidebar-height-input').forEach(inp => {
+        inp.addEventListener('input', e => {
+          HEIGHT_DRAFT[e.target.dataset.station] = e.target.value;
+        });
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') saveStationHeight(e.target.dataset.station);
+        });
+      });
+      list.querySelectorAll('.sidebar-save-btn').forEach(btn => {
+        btn.addEventListener('click', () => saveStationHeight(btn.dataset.save));
+      });
+      list.querySelectorAll('.sidebar-reset-btn').forEach(btn => {
+        btn.addEventListener('click', () => resetStationHeight(btn.dataset.reset));
+      });
+
+      // Khôi phục focus + vị trí con trỏ
+      if (focusedId) {
+        const el = list.querySelector(`.sidebar-height-input[data-station="${focusedId}"]`);
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* number input không hỗ trợ */ }
+        }
+      }
+
+      // Vẽ lại sparkline từ cache để tránh nhấp nháy mỗi chu kỳ refresh
+      stations.forEach(st => {
+        const vals = SPARKLINE_HISTORY[st.station_id];
+        if (vals && vals.length >= 2) drawSparkline(document.getElementById(`spark-${st.station_id}`), vals);
+      });
+    }
+
+    // ── Đóng/mở popover cấu hình bằng icon bánh răng ──
+    function toggleSettingsPanel(ev) {
+      if (ev) ev.stopPropagation();
+      const panel = document.getElementById('settings-panel');
+      const fab   = document.getElementById('settings-fab');
+      const willOpen = !panel.classList.contains('open');
+      panel.classList.toggle('open', willOpen);
+      fab.classList.toggle('active', willOpen);
+      if (willOpen) {
+        // Đồng bộ với dữ liệu mới nhất mỗi lần mở
+        renderSettingsList(latestStations);
+      }
+    }
+
+    // Đóng khi click ra ngoài, hoặc nhấn Esc
+    document.addEventListener('click', e => {
+      const panel = document.getElementById('settings-panel');
+      if (panel.classList.contains('open') && !panel.contains(e.target) && e.target.id !== 'settings-fab') {
+        toggleSettingsPanel();
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        const panel = document.getElementById('settings-panel');
+        if (panel.classList.contains('open')) toggleSettingsPanel();
+      }
+    });
+
+    // ── Lưu chiều cao lắp đặt cảm biến (hiệu chỉnh thủ công) ──
+    async function saveStationHeight(stationId) {
+      const inp = document.querySelector(`.sidebar-height-input[data-station="${stationId}"]`);
+      if (!inp) return;
+      const val = Number(inp.value);
+
+      if (!Number.isFinite(val) || val < 10 || val > 1000) {
+        showToast('Chiều cao lắp đặt phải trong khoảng 10–1000 cm', 'warn');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/stations/${stationId}/config`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ installation_height_cm: val })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || `Lỗi cập nhật (HTTP ${res.status})`, 'warn');
+          return;
+        }
+        delete HEIGHT_DRAFT[stationId];
+        showToast(`Đã lưu: cao lắp đặt ${data.installation_height_cm} cm`, 'info');
+        fetchAndUpdateStations();
+      } catch (err) {
+        showToast(`Không kết nối được server: ${err.message}`, 'warn');
+      }
+    }
+
+    // ── Reset chiều cao lắp đặt của trạm ảo về giá trị mặc định ──
+    async function resetStationHeight(stationId) {
+      if (!confirm('Khôi phục chiều cao lắp đặt mặc định cho trạm này?')) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/stations/${stationId}/config/reset`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || `Lỗi reset (HTTP ${res.status})`, 'warn');
+          return;
+        }
+        delete HEIGHT_DRAFT[stationId];
+        showToast(`Đã reset ${stationId}: cao lắp đặt ${data.installation_height_cm} cm`, 'info');
+        fetchAndUpdateStations();
+      } catch (err) {
+        showToast(`Không kết nối được server: ${err.message}`, 'warn');
+      }
+    }
+
+    async function resetAllStationHeights() {
+      if (!confirm('Khôi phục chiều cao lắp đặt mặc định cho tất cả trạm ảo?')) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/stations/reset-heights`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || `Lỗi reset (HTTP ${res.status})`, 'warn');
+          return;
+        }
+        Object.keys(HEIGHT_DRAFT).forEach(k => delete HEIGHT_DRAFT[k]);
+        const n = Object.keys(data.stations || {}).length;
+        showToast(`Đã đặt lại độ cao ${n} trạm ảo`, 'info');
+        fetchAndUpdateStations();
+      } catch (err) {
+        showToast(`Không kết nối được server: ${err.message}`, 'warn');
+      }
+    }
+
+    async function refreshSparklines(stations) {
+      for (const st of stations) {
+        try {
+          const res = await fetch(`${API_BASE}/api/v1/stations/${st.station_id}/history?limit=12`);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const values = (data.history || []).map(h => h.depth);
+          SPARKLINE_HISTORY[st.station_id] = values;
+          if (values.length >= 2) drawSparkline(document.getElementById(`spark-${st.station_id}`), values);
+        } catch (e) { /* bỏ qua lỗi mạng từng trạm */ }
+      }
+    }
+
+    // ══════════════════════════════════════════════════════
+    // FEED CẢNH BÁO (panel trái)
+    // ══════════════════════════════════════════════════════
+    const ALERT_FEED_MAX = 25;   // số sự kiện giữ lại tối đa
+    let alertFeed = [];          // {stationId, name, lat, lng, level, text, time}
+    let alertFeedCount = 0;      // tổng số sự kiện đã ghi nhận (kể cả đã rơi khỏi danh sách)
+
+    function pushAlertEvent(st, prevLevel, level, isInitial) {
+      let text;
+      switch (level) {
+        case 'CRITICAL': text = `Chuyển sang NGUY HIỂM — mực nước ${st.water_depth_cm} cm`; break;
+        case 'WARNING':  text = `Nước đang dâng — ${st.water_depth_cm} cm`; break;
+        case 'OFFLINE':  text = isInitial ? 'Đang mất tín hiệu' : 'Mất tín hiệu từ trạm đo'; break;
+        case 'SAFE':     text = 'Mực nước trở về mức an toàn'; break;
+        default:         text = `Chuyển trạng thái: ${level}`;
+      }
+      if (level === 'CRITICAL' && isInitial) {
+        text = `ĐANG NGUY HIỂM — mực nước ${st.water_depth_cm} cm`;
+      }
+
+      alertFeed.unshift({
+        stationId: st.station_id,
+        name:      st.station_name,
+        lat:       st.latitude,
+        lng:       st.longitude,
+        level,
+        text,
+        time: new Date()
+      });
+      if (alertFeed.length > ALERT_FEED_MAX) alertFeed.length = ALERT_FEED_MAX;
+
+      alertFeedCount++;
+      renderAlertFeed();
+    }
+
+    function renderAlertFeed() {
+      const box = document.getElementById('alert-feed');
+      const cnt = document.getElementById('alert-count');
+      if (!box) return;
+      if (cnt) cnt.textContent = alertFeedCount > 99 ? '99+' : String(alertFeedCount);
+
+      if (alertFeed.length === 0) {
+        box.innerHTML = '<div class="feed-empty">Chưa có sự kiện cảnh báo nào.</div>';
+        return;
+      }
+
+      const icon = { CRITICAL:'🔴', WARNING:'🟡', OFFLINE:'⚫', SAFE:'🟢' };
+      const cls  = { CRITICAL:'critical', WARNING:'warning', OFFLINE:'offline', SAFE:'safe' };
+
+      box.innerHTML = alertFeed.map((ev, i) => {
+        const t = ev.time.toLocaleTimeString('vi-VN', { hour:'2-digit', minute:'2-digit' });
+        return `<div class="feed-item level-${cls[ev.level]||'offline'}" data-idx="${i}" title="Nhấn để xem trên bản đồ">
+          <span class="feed-icon">${icon[ev.level]||'•'}</span>
+          <div class="feed-content">
+            <div class="feed-title">${ev.name}</div>
+            <div class="feed-desc">${ev.text}</div>
+          </div>
+          <span class="feed-time">${t}</span>
+        </div>`;
+      }).join('');
+
+      // Click sự kiện → bản đồ bay tới trạm đó
+      box.querySelectorAll('.feed-item').forEach(el => {
+        el.addEventListener('click', () => {
+          const ev = alertFeed[Number(el.dataset.idx)];
+          if (!ev || !map) return;
+          map.flyTo([ev.lat, ev.lng], 16, { duration: 0.8 });
+          const marker = stationMarkers[ev.stationId];
+          if (marker) setTimeout(() => marker.openPopup(), 900);
+        });
+      });
+    }
+
+    // ══════════════════════════════════════════════════════
+    // THỜI TIẾT & DỰ BÁO MƯA (Open-Meteo, không cần API key)
+    // ══════════════════════════════════════════════════════
+    const WEATHER_LAT = 16.060, WEATHER_LNG = 108.219;   // Đà Nẵng
+    const WEATHER_REFRESH_MS = 15 * 60 * 1000;           // 15 phút
+
+    // WMO weather code → mô tả + emoji
+    function describeWeatherCode(code) {
+      if (code === 0)             return { emoji:'☀️', text:'Trời quang' };
+      if (code <= 2)              return { emoji:'🌤️', text:'Ít mây' };
+      if (code === 3)             return { emoji:'☁️', text:'Nhiều mây' };
+      if (code <= 48)             return { emoji:'🌫️', text:'Sương mù' };
+      if (code <= 55)             return { emoji:'🌦️', text:'Mưa phùn' };
+      if (code <= 57)             return { emoji:'🌧️', text:'Mưa phùn lạnh' };
+      if (code <= 65)             return { emoji:'🌧️', text:'Mưa' };
+      if (code <= 67)             return { emoji:'🌧️', text:'Mưa đóng băng' };
+      if (code <= 77)             return { emoji:'🌨️', text:'Tuyết' };
+      if (code <= 82)             return { emoji:'🌧️', text:'Mưa rào' };
+      if (code <= 86)             return { emoji:'🌨️', text:'Mưa tuyết' };
+      return                             { emoji:'⛈️', text:'Dông / mưa lớn' };
+    }
+
+    async function fetchWeather(manual) {
+      const body = document.getElementById('weather-body');
+      const btn  = document.getElementById('weather-refresh-btn');
+      if (!body) return;
+      if (manual && btn) {
+        btn.classList.add('spinning');
+        setTimeout(() => btn.classList.remove('spinning'), 900);
+      }
+
+      const url = 'https://api.open-meteo.com/v1/forecast'
+        + `?latitude=${WEATHER_LAT}&longitude=${WEATHER_LNG}`
+        + '&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m'
+        + '&hourly=precipitation,precipitation_probability'
+        + '&forecast_days=1&timezone=Asia%2FBangkok';
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderWeather(data);
+      } catch (err) {
+        body.innerHTML = `<div class="weather-error">Không tải được dữ liệu thời tiết<br><span style="font-size:0.65rem">${err.message}</span></div>`;
+      }
+    }
+
+    function renderWeather(data) {
+      const body = document.getElementById('weather-body');
+      if (!body) return;
+
+      const cur  = data.current || {};
+      const cond = describeWeatherCode(cur.weather_code ?? 0);
+
+      // Lấy 6 giờ kế tiếp tính từ giờ hiện tại
+      const hours    = data.hourly?.time || [];
+      const rainMM   = data.hourly?.precipitation || [];
+      const rainProb = data.hourly?.precipitation_probability || [];
+
+      const nowHour = new Date();
+      nowHour.setMinutes(0, 0, 0);
+      // Open-Meteo trả giờ local của timezone đã khai báo nhưng parse bằng new Date() sẽ hiểu là local
+      const nowKey = `${nowHour.getFullYear()}-${String(nowHour.getMonth()+1).padStart(2,'0')}-${String(nowHour.getDate()).padStart(2,'0')}T${String(nowHour.getHours()).padStart(2,'0')}:00`;
+      let startIdx = hours.indexOf(nowKey);
+      if (startIdx < 0) startIdx = 0;
+
+      const next6 = [];
+      for (let i = startIdx; i < Math.min(startIdx + 6, hours.length); i++) {
+        next6.push({
+          label: hours[i].slice(11, 13) + 'h',
+          mm:    Number(rainMM[i] ?? 0),
+          prob:  Number(rainProb[i] ?? 0)
+        });
+      }
+
+      const maxMM     = Math.max(0.5, ...next6.map(h => h.mm));
+      const sumMM     = next6.reduce((s, h) => s + h.mm, 0);
+      const maxProb   = Math.max(0, ...next6.map(h => h.prob));
+
+      // Đánh giá rủi ro ngập dựa trên lượng mưa 6 giờ tới
+      let risk, riskCls, riskIcon, riskText;
+      if (sumMM >= 40 || maxMM >= 15) {
+        risk = 'high'; riskIcon = '🔴';
+        riskText = '<b>Nguy cơ ngập cao.</b> Mưa rất lớn trong vài giờ tới — theo dõi sát các trạm và hạn chế di chuyển qua vùng trũng.';
+      } else if (sumMM >= 15 || maxProb >= 70) {
+        risk = 'mid'; riskIcon = '🟡';
+        riskText = '<b>Nguy cơ ngập trung bình.</b> Có mưa đáng kể — chú ý các điểm ngập đã biết khi di chuyển.';
+      } else {
+        risk = 'low'; riskIcon = '🟢';
+        riskText = '<b>Nguy cơ thấp.</b> Mưa nhẹ hoặc không đáng kể trong 6 giờ tới.';
+      }
+
+      const barsHTML = next6.map(h => {
+        const pct = Math.round((h.mm / maxMM) * 100);
+        return `<div class="rain-bar-col" title="${h.mm.toFixed(1)} mm · khả năng mưa ${h.prob}%">
+            <div class="rain-bar${h.mm >= 10 ? ' heavy' : ''}" style="height:${Math.max(3, pct)}%"></div>
+            <span class="rain-bar-hr">${h.label}</span>
+          </div>`;
+      }).join('');
+
+      const fetchedAt = new Date().toLocaleTimeString('vi-VN', { hour:'2-digit', minute:'2-digit' });
+
+      body.innerHTML = `
+        <div class="weather-now">
+          <span class="weather-emoji">${cond.emoji}</span>
+          <div>
+            <div class="weather-temp">${Math.round(cur.temperature_2m ?? 0)}<small>°C</small></div>
+            <div class="weather-condition">${cond.text}</div>
+          </div>
+          <div class="weather-meta" style="margin-left:auto;text-align:right">
+            <span>💧 Độ ẩm ${cur.relative_humidity_2m ?? '—'}%</span>
+            <span>🌬️ Gió ${Math.round(cur.wind_speed_10m ?? 0)} km/h</span>
+            <span>🌧️ Hiện tại ${Number(cur.precipitation ?? 0).toFixed(1)} mm</span>
+          </div>
+        </div>
+
+        <div class="rain-scale">
+          <span>Mưa 6 giờ tới</span>
+          <span>Tổng ${sumMM.toFixed(1)} mm · cao nhất ${maxProb}%</span>
+        </div>
+        <div class="rain-bars">${barsHTML}</div>
+
+        <div class="weather-risk risk-${risk}">
+          <span>${riskIcon}</span>
+          <span>${riskText}</span>
+        </div>
+
+        <div class="weather-footnote">Nguồn: Open-Meteo · cập nhật ${fetchedAt}</div>
+      `;
+    }
+
+    // Khởi động widget thời tiết: tải ngay + lặp lại định kỳ
+    // (fetchWeather tự bỏ qua nếu endpoint không truy cập được)
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchWeather(false);
+      setInterval(() => fetchWeather(false), WEATHER_REFRESH_MS);
+    });
+
+    // ══════════════════════════════════════════════════════
+    // HẠNG MỤC 5+6: Smart Routing qua NetworkX backend
+    // ══════════════════════════════════════════════════════
+    async function calculateSmartRoute() {
+      const badge = document.getElementById("route-badge");
+      const guide = document.getElementById("guide-text");
+
+      if (!startLatLng || !destLatLng) {
+        badge.className = "status-badge badge-error";
+        badge.textContent = "THIẾU ĐIỂM";
+        guide.innerHTML = "⚠️ Vui lòng chọn cả <b>điểm xuất phát</b> và <b>điểm đến</b> trước khi định tuyến.";
+        return;
+      }
+
+      const vehicleType = document.getElementById('vehicle-select').value;
+      const vehicleLabel = { motorcycle:'🏍️ Xe máy', car:'🚗 Ô tô', ambulance:'🚑 Cứu thương' }[vehicleType];
+
+      badge.className = "status-badge badge-info";
+      badge.textContent = "ĐANG TÍNH TOÁN";
+      guide.innerHTML = `🔄 Đang truy vấn OSRM routing trên đường thật (${vehicleLabel})...`;
+
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/routing`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            start_lat: startLatLng.lat, start_lng: startLatLng.lng,
+            dest_lat: destLatLng.lat, dest_lng: destLatLng.lng,
+            vehicle_type: vehicleType
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+
+        const data = await res.json();
+
+        // Xóa tuyến cũ
+        if (activeRouteLayer) { map.removeLayer(activeRouteLayer); activeRouteLayer = null; }
+        if (activeRouteShadow) { map.removeLayer(activeRouteShadow); activeRouteShadow = null; }
+
+        // Vẽ tuyến (coordinates là [lng, lat] → Leaflet cần [lat, lng])
+        const latlngs = data.coordinates.map(c => [c[1], c[0]]);
+
+        // Vẽ shadow route (glow effect) + tuyến chính màu xanh bơ
+        if (activeRouteShadow) { map.removeLayer(activeRouteShadow); }
+        activeRouteShadow = L.polyline(latlngs, {
+          color: data.is_safe ? '#9ACD32' : '#eab308',
+          weight: 12, opacity: 0.25, lineJoin: 'round', lineCap: 'round'
+        }).addTo(map);
+
+        activeRouteLayer = L.polyline(latlngs, {
+          color: data.is_safe ? '#7FAE1A' : '#eab308',
+          weight: 6, opacity: 0.95, lineJoin: 'round', lineCap: 'round'
+        }).addTo(map);
+
+        map.fitBounds(activeRouteLayer.getBounds(), { padding: [40, 40] });
+
+        badge.className = data.is_safe ? "status-badge badge-safe" : "status-badge badge-reroute";
+        badge.textContent = data.is_safe ? "TUYẾN AN TOÀN" : "TUYẾN CÓ CẢNH BÁO";
+        guide.innerHTML = `${vehicleLabel}: lộ trình <b>${data.distance_km} km</b> (~${data.duration_min} phút) theo đường thực.` +
+          (data.warning ? ` ⚠️ ${data.warning}.` : ` Đã kiểm tra né ${data.blocked_stations_count} vùng ngập.`);
+
+        // Cập nhật metrics box
+        document.getElementById("metric-dist").textContent = `${data.distance_km} km`;
+        document.getElementById("metric-time").textContent = `~${data.duration_min} phút`;
+        document.getElementById("metric-turns").textContent = data.is_safe ? "Né ngập ✓" : "Cảnh báo ⚠";
+        document.getElementById("route-metrics-box").style.display = "grid";
+
+      } catch (err) {
+        badge.className = "status-badge badge-error";
+        badge.textContent = "KHÔNG TÌM ĐƯỢC TUYẾN";
+        guide.innerHTML = `❌ ${err.message}. Thử chọn điểm gần trục đường chính hơn.`;
+      }
+    }
+
+    // ═══════════ SIMULATOR TRẠM ẢO (demo phòng thi) ═══════════
+    const SIM_API = API_BASE + "/api/v1/simulator";
+    const SIM_POLL_MS = 3000;
+    let simWasRunning = false;
+
+    function renderSimulatorState(s) {
+      const running = !!s.running;
+      document.getElementById('btn-sim-start').disabled = running;
+      document.getElementById('btn-sim-stop').disabled = !running;
+      document.getElementById('sim-scenario').disabled = running;
+      document.getElementById('sim-dot').classList.toggle('running', running);
+      document.getElementById('sim-rounds').textContent = s.rounds_sent || 0;
+      if (running && s.scenario) document.getElementById('sim-scenario').value = s.scenario;
+
+      let label = 'Simulator đang tắt';
+      if (running) {
+        const lv = Object.entries(s.levels || {}).map(([k, v]) => `${k}: ${v}cm`).join(' · ');
+        label = `Đang chạy — ${lv || 'khởi động...'}`;
+      }
+      if (s.last_error) label += ` ⚠️ ${s.last_error}`;
+      document.getElementById('sim-status-label').textContent = label;
+
+      // Simulator vừa gửi dữ liệu → làm mới bản đồ nhanh hơn chu kỳ 8s
+      if (running) fetchAndUpdateStations();
+      simWasRunning = running;
+    }
+
+    async function pollSimulatorStatus() {
+      try {
+        const res = await fetch(`${SIM_API}/status`);
+        if (res.ok) renderSimulatorState(await res.json());
+      } catch (_) { /* server chưa bật — bỏ qua */ }
+    }
+
+    async function startSimulator() {
+      const scenario = document.getElementById('sim-scenario').value;
+      document.getElementById('btn-sim-start').disabled = true;
+      try {
+        const res = await fetch(`${SIM_API}/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scenario })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        showToast(`🧪 Đã bật mô phỏng: <b>${data.scenario_label}</b>`, 'info');
+      } catch (err) {
+        showToast(`❌ Không bật được simulator: ${err.message}`, 'warn');
+      }
+      pollSimulatorStatus();
+    }
+
+    async function stopSimulator() {
+      document.getElementById('btn-sim-stop').disabled = true;
+      try {
+        const res = await fetch(`${SIM_API}/stop`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`⏹️ Đã dừng mô phỏng (${data.rounds_sent ?? 0} gói tin đã gửi)`, 'info');
+      } catch (err) {
+        showToast(`❌ Không dừng được simulator: ${err.message}`, 'warn');
+      }
+      pollSimulatorStatus();
+    }
+
+    // ── Đặt lại kết quả mô phỏng: dừng sim + xóa log trạm ảo về trạng thái ban đầu ──
+    async function resetSimulationResults() {
+      if (!confirm('Đặt lại kết quả mô phỏng?\n\nToàn bộ dữ liệu mực nước đã mô phỏng của các trạm ảo (ST_01..ST_03) sẽ bị xóa và simulator sẽ dừng.')) return;
+      const btn = document.getElementById('btn-sim-reset');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${SIM_API}/reset`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        showToast(`↺ Đã đặt lại mô phỏng: xóa ${data.deleted_logs ?? 0} bản ghi` +
+          (data.simulator_stopped ? ' (simulator đã dừng)' : ''), 'info');
+        // Làm mới toàn bộ: bản đồ, sparkline, trạng thái simulator
+        Object.keys(SPARKLINE_HISTORY).forEach(k => delete SPARKLINE_HISTORY[k]);
+        fetchAndUpdateStations();
+        pollSimulatorStatus();
+      } catch (err) {
+        showToast(`❌ Không đặt lại được mô phỏng: ${err.message}`, 'warn');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      pollSimulatorStatus();
+      setInterval(pollSimulatorStatus, SIM_POLL_MS);
+    });
+  </script>
+</body>
+</html>
