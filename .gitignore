@@ -1,13 +1,7 @@
 # Môi trường ảo, biến môi trường bí mật & cache Python
 .env
-.env.local
 .venv/
-venv/
-env/
 __pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
 
 # Cơ sở dữ liệu runtime, log & file sao lưu
 *.db
@@ -18,25 +12,9 @@ __pycache__/
 
 # Cấu hình IDE, hệ điều hành & trợ lý AI
 .idea/
-.vscode/
 .claude/
-CLAUDE.md
 .DS_Store
-Thumbs.db
 
-# Tài liệu hồ sơ riêng tư, bản nháp & script phụ trợ không thuộc mã nguồn chính
+# Tài liệu hồ sơ và dữ liệu riêng tư
 docs/
-scripts/
-node_modules/
-CHECKLIST_DU_THI.md
-PROMPT_CANVA_AI.md
-
-# File thử nghiệm / cũ không dùng trong bản chính
-simulator.py
-danang_roads.json
-test_routing_payload.json
-
-# Firmware ESP32 chứa thông tin WiFi / API Key thực tế (KHÔNG upload lên GitHub)
-esp32_station/esp32_station (Using Real, Dont Upload).ino
 esp32_station/*Dont Upload*.ino
-esp32_station/*Using Real*.ino
