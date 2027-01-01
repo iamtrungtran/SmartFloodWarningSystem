@@ -1,10 +1,11 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from datetime import datetime, timezone
 from typing import List, Optional
+import hmac
 import sqlite3
 import statistics
 import os
@@ -22,7 +23,11 @@ except Exception:
     pass
 
 # Nếu trạm không gửi tin trong khoảng thời gian này → đánh dấu OFFLINE
-OFFLINE_TIMEOUT_SECONDS = 300  # 5 phút (thích hợp cho môi trường dev khi ESP32 không luôn active)
+OFFLINE_TIMEOUT_SECONDS = int(os.getenv("OFFLINE_TIMEOUT_SECONDS", "300"))
+
+# Bảo mật khi triển khai public (để trống khi chạy dev cục bộ sẽ không yêu cầu xác thực)
+TELEMETRY_API_KEY = os.getenv("TELEMETRY_API_KEY", "").strip()
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "").strip()
 
 # Bộ lọc nhiễu: một gói tin đơn lẻ chỉ được coi là "có thật" khi nằm trong
 # khoảng ±MAX_DEPTH_JUMP_CM so với giá trị trung vị của N gói tin gần nhất.
@@ -37,17 +42,38 @@ CONFIRM_READINGS = 2
 app = FastAPI(
     title="Smart Flood Warning System API",
     description="Hệ thống cảnh báo ngập lụt đô thị thời gian thực",
-    version="1.0.0"
+    version="1.1.0"
 )
+
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
+_allow_origins = ["*"] if _raw_origins == "*" else [o.strip() for o in _raw_origins.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_allow_origins,
+    allow_credentials=(_allow_origins != ["*"]),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-DB_PATH = "flood_warning.db"
+DB_PATH = os.getenv("DB_PATH", "flood_warning.db")
+if os.path.dirname(DB_PATH):
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
+
+def verify_telemetry_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")):
+    """Xác thực API Key từ trạm ESP32 nếu biến môi trường TELEMETRY_API_KEY được cấu hình."""
+    if not TELEMETRY_API_KEY:
+        return
+    if not x_api_key or not hmac.compare_digest(x_api_key, TELEMETRY_API_KEY):
+        raise HTTPException(status_code=401, detail="API Key trạm đo không hợp lệ")
+
+
+def verify_admin_token(x_admin_token: Optional[str] = Header(default=None, alias="X-Admin-Token")):
+    """Xác thực quyền Admin cho các thao tác cấu hình & simulator nếu ADMIN_PASSWORD được cấu hình."""
+    if not ADMIN_PASSWORD:
+        return
+    if not x_admin_token or not hmac.compare_digest(x_admin_token, ADMIN_PASSWORD):
+        raise HTTPException(status_code=401, detail="Yêu cầu quyền Admin để thực hiện thao tác này")
 
 def get_db_connection():
     return sqlite3.connect(DB_PATH, timeout=10.0)
@@ -158,7 +184,7 @@ def classify_level(depth: float, warn_th: float, crit_th: float, margin: float =
 
 
 # 1. Endpoint nhận dữ liệu từ cảm biến IoT
-@app.post("/api/v1/telemetry", tags=["IoT Sensors"])
+@app.post("/api/v1/telemetry", tags=["IoT Sensors"], dependencies=[Depends(verify_telemetry_key)])
 def receive_telemetry(data: TelemetryData):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -375,7 +401,7 @@ class StationConfigUpdate(BaseModel):
     critical_threshold_cm: Optional[float] = Field(None, ge=0.0, le=500.0)
 
 
-@app.put("/api/v1/stations/{station_id}/config", tags=["Web Dashboard"])
+@app.put("/api/v1/stations/{station_id}/config", tags=["Web Dashboard"], dependencies=[Depends(verify_admin_token)])
 def update_station_config(station_id: str, cfg: StationConfigUpdate):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -442,7 +468,7 @@ def _reset_station_height(cursor, station_id: str, height: float) -> int:
     return cursor.rowcount
 
 
-@app.post("/api/v1/stations/reset-heights", tags=["Web Dashboard"])
+@app.post("/api/v1/stations/reset-heights", tags=["Web Dashboard"], dependencies=[Depends(verify_admin_token)])
 def reset_virtual_station_heights():
     """Đưa toàn bộ trạm ảo (ST_01..ST_03) về chiều cao lắp đặt mặc định."""
     conn = get_db_connection()
@@ -457,7 +483,7 @@ def reset_virtual_station_heights():
     return {"status": "reset", "stations": results}
 
 
-@app.post("/api/v1/stations/{station_id}/config/reset", tags=["Web Dashboard"])
+@app.post("/api/v1/stations/{station_id}/config/reset", tags=["Web Dashboard"], dependencies=[Depends(verify_admin_token)])
 def reset_station_height(station_id: str):
     if station_id not in DEFAULT_INSTALL_HEIGHTS:
         raise HTTPException(400, "Chỉ hỗ trợ reset cho trạm ảo thử nghiệm")
@@ -779,7 +805,7 @@ def _simulator_loop(scenario_key: str):
         pass
 
 
-@app.post("/api/v1/simulator/start", tags=["Simulator"])
+@app.post("/api/v1/simulator/start", tags=["Simulator"], dependencies=[Depends(verify_admin_token)])
 def start_simulator(req: SimulatorStartRequest):
     """Khởi động simulator mô phỏng các trạm ảo gửi dữ liệu telemetry."""
     if req.scenario not in SIMULATION_SCENARIOS:
@@ -804,7 +830,7 @@ def start_simulator(req: SimulatorStartRequest):
     }
 
 
-@app.post("/api/v1/simulator/stop", tags=["Simulator"])
+@app.post("/api/v1/simulator/stop", tags=["Simulator"], dependencies=[Depends(verify_admin_token)])
 def stop_simulator():
     """Dừng simulator mô phỏng."""
     if not _simulator_state["running"]:
@@ -822,7 +848,7 @@ def stop_simulator():
     return {"status": "stopped", "rounds_sent": rounds}
 
 
-@app.post("/api/v1/simulator/reset", tags=["Simulator"])
+@app.post("/api/v1/simulator/reset", tags=["Simulator"], dependencies=[Depends(verify_admin_token)])
 def reset_simulator_results():
     """Đặt lại kết quả mô phỏng: dừng simulator (nếu đang chạy),
     xóa toàn bộ log mực nước của các trạm ảo (ST_01..ST_03) và
@@ -879,7 +905,34 @@ def get_simulator_status():
     }
 
 
-# 5. Serve giao diện web
+# 5. Xác thực Admin, Healthcheck & Serve giao diện web
+@app.get("/api/v1/auth/status", tags=["Auth"])
+def get_auth_status():
+    """Cho biết server có đang bật yêu cầu mật khẩu Admin / API Key trạm đo không."""
+    return {
+        "admin_required": bool(ADMIN_PASSWORD),
+        "telemetry_key_required": bool(TELEMETRY_API_KEY),
+    }
+
+
+@app.post("/api/v1/auth/verify", tags=["Auth"], dependencies=[Depends(verify_admin_token)])
+def verify_admin_login():
+    """Kiểm tra mật khẩu Admin gửi qua header X-Admin-Token."""
+    return {"status": "ok", "admin": True}
+
+
+@app.get("/health", tags=["System"])
+def health_check():
+    """Endpoint kiểm tra tình trạng máy chủ cho Render / Railway / Fly.io."""
+    try:
+        conn = get_db_connection()
+        conn.execute("SELECT 1")
+        conn.close()
+        return {"status": "ok", "database": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Database error: {e}")
+
+
 @app.get("/", tags=["Web Dashboard"])
 def serve_dashboard():
     html_path = os.path.join(os.path.dirname(__file__), "index.html")

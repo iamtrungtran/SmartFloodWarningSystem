@@ -13,6 +13,7 @@
  */
 
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 
 // ═══════════════════ CẤU HÌNH ═══════════════════
@@ -24,12 +25,14 @@ WiFiCred wifiList[] = {
 };
 const int WIFI_COUNT = sizeof(wifiList) / sizeof(wifiList[0]);
 
-// IP máy chạy FastAPI trong mạng LAN.
-// - Chạy trên mạng LAN: xem IPv4 bằng lệnh ipconfig (Windows) hoặc ifconfig (Linux/macOS)
-// - Dùng hotspot điện thoại: kết nối máy chạy server vào hotspot đó rồi xem IP được cấp
-//   (vd: 192.168.43.XXX trên Android, 172.20.10.XXX trên iPhone)
-// - Lưu ý: mở Firewall cho phép port 8000 (Inbound) để ESP32 gửi gói tin HTTP POST
-const char* SERVER_URL = "http://YOUR_SERVER_IP:8000/api/v1/telemetry";  // <-- Thay bằng IP LAN máy chủ
+// URL máy chủ FastAPI (hỗ trợ cả HTTPS trên cloud lẫn HTTP trong mạng LAN).
+// - Deploy trên Render / Railway / Fly.io: "https://<ten-app>.onrender.com/api/v1/telemetry"
+// - Chạy thử trong mạng LAN: "http://<IP_LAN>:8000/api/v1/telemetry"
+const char* SERVER_URL = "https://YOUR_APP_DOMAIN/api/v1/telemetry";  // <-- Thay bằng domain website thật
+
+// API Key trùng khớp với biến môi trường TELEMETRY_API_KEY trên server.
+// Để trống ("") nếu server chạy cục bộ không bật xác thực.
+const char* API_KEY    = "YOUR_TELEMETRY_API_KEY";
 
 const char* STATION_ID = "station_danang_01";        // <-- sửa theo trạm của bạn
 
@@ -104,9 +107,29 @@ float readFilteredDistance() {
 // ═══════════════════ GỬI DỮ LIỆU ═══════════════════
 void sendTelemetry(float distance_cm) {
   HTTPClient http;
-  http.begin(SERVER_URL);
+  WiFiClientSecure secureClient;
+  String url = String(SERVER_URL);
+
+  bool okBegin = false;
+  if (url.startsWith("https://")) {
+    // Bỏ qua kiểm tra Root CA để tránh lỗi hết hạn chứng chỉ khi triển khai dài ngày trên ESP32
+    secureClient.setInsecure();
+    okBegin = http.begin(secureClient, url);
+  } else {
+    okBegin = http.begin(url);
+  }
+
+  if (!okBegin) {
+    Serial.println("✗ Không khởi tạo được kết nối HTTP/HTTPS");
+    return;
+  }
+
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   http.addHeader("Content-Type", "application/json");
-  http.setTimeout(5000);
+  if (strlen(API_KEY) > 0) {
+    http.addHeader("X-API-Key", API_KEY);
+  }
+  http.setTimeout(8000);
 
   String payload = String("{\"station_id\":\"") + STATION_ID +
                    "\",\"water_level\":" + String(distance_cm, 1) + "}";
@@ -119,7 +142,13 @@ void sendTelemetry(float distance_cm) {
     Serial.println(http.getString());
   } else {
     Serial.print("✗ Lỗi gửi: HTTP ");
-    Serial.println(httpCode);
+    Serial.print(httpCode);
+    if (httpCode > 0) {
+      Serial.print(" | ");
+      Serial.println(http.getString());
+    } else {
+      Serial.println();
+    }
   }
   http.end();
 }

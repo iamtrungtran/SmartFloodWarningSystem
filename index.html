@@ -806,6 +806,62 @@
       padding: 4px 16px 10px;
       line-height: 1.35;
     }
+    /* ── Khối xác thực Admin trong Settings ── */
+    .admin-auth-box {
+      margin: 0 8px 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(154, 205, 50, 0.22);
+      font-size: 0.72rem;
+    }
+    .admin-auth-title {
+      color: var(--avocado-light);
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .admin-auth-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .admin-auth-input {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--slate-800);
+      border: 1px solid rgba(154, 205, 50, 0.3);
+      color: var(--slate-100);
+      font-size: 0.72rem;
+      outline: none;
+    }
+    .admin-auth-input:focus { border-color: var(--avocado-primary); }
+    .admin-auth-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: none;
+      background: linear-gradient(135deg, var(--avocado-primary), var(--avocado-dark));
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 0.72rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .admin-auth-btn.logout {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 3px 8px;
+      font-size: 0.66rem;
+    }
+    #settings-panel.admin-locked #sim-card,
+    #settings-panel.admin-locked .settings-calib-actions,
+    #settings-panel.admin-locked .sidebar-config-row {
+      display: none !important;
+    }
     .settings-station-row {
       padding: 10px 16px;
       border-bottom: 1px solid rgba(51, 65, 85, 0.5);
@@ -988,6 +1044,18 @@
         Trạng thái từng trạm và khoảng cách từ đầu dò cảm biến xuống mặt đường.
       </div>
       <div id="settings-panel-body">
+        <!-- Khối mở khóa Admin (chỉ hiện khi server bật ADMIN_PASSWORD) -->
+        <div id="admin-auth-box" class="admin-auth-box" style="display:none;">
+          <div class="admin-auth-title">
+            <span id="admin-auth-status">🔒 Chế độ xem công khai</span>
+            <button id="btn-admin-logout" class="admin-auth-btn logout" style="display:none;" onclick="logoutAdmin()">Khóa lại</button>
+          </div>
+          <div id="admin-login-row" class="admin-auth-row">
+            <input id="admin-password-input" class="admin-auth-input" type="password" placeholder="Nhập mật khẩu Admin..."
+                   onkeydown="if(event.key==='Enter') loginAdmin()">
+            <button class="admin-auth-btn" onclick="loginAdmin()">Mở khóa</button>
+          </div>
+        </div>
         <!-- Mô phỏng trạm ảo -->
         <section class="panel-card" id="sim-card" style="margin: 0 8px 10px; border-radius: 8px;">
           <div class="panel-card-header">
@@ -1042,10 +1110,103 @@
 
   <script>
     // Dùng origin của trang khi served qua HTTP (preview/dev server), fallback về 8000 cho file:// hoặc LAN
-    const API_BASE = (location.protocol === 'http:' || location.protocol === 'https:')
-      ? location.origin : 'http://127.0.0.1:8000';
+    const API_BASE = window.API_BASE_OVERRIDE || ((location.protocol === 'http:' || location.protocol === 'https:')
+      ? location.origin : 'http://127.0.0.1:8000');
     const API_ENDPOINT = API_BASE + "/api/v1/stations/status";
     const REFRESH_INTERVAL_MS = 8000;
+
+    // ── Quản lý quyền Admin (khi triển khai public với ADMIN_PASSWORD) ──
+    const ADMIN_STORAGE_KEY = 'sfws_admin_token';
+    let adminRequired = false;
+
+    function getAdminToken() {
+      return sessionStorage.getItem(ADMIN_STORAGE_KEY) || '';
+    }
+    function isAdminUnlocked() {
+      return !adminRequired || Boolean(getAdminToken());
+    }
+    function adminHeaders(extra = {}) {
+      const h = { ...extra };
+      const tk = getAdminToken();
+      if (tk) h['X-Admin-Token'] = tk;
+      return h;
+    }
+    function updateAdminUI() {
+      const panel = document.getElementById('settings-panel');
+      const box = document.getElementById('admin-auth-box');
+      const statusEl = document.getElementById('admin-auth-status');
+      const loginRow = document.getElementById('admin-login-row');
+      const logoutBtn = document.getElementById('btn-admin-logout');
+      if (!panel || !box) return;
+
+      const unlocked = isAdminUnlocked();
+      panel.classList.toggle('admin-locked', !unlocked);
+
+      if (!adminRequired) {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'block';
+      if (unlocked) {
+        statusEl.textContent = '🔓 Đã mở khóa quyền Admin';
+        loginRow.style.display = 'none';
+        logoutBtn.style.display = 'inline-block';
+      } else {
+        statusEl.textContent = '🔒 Chế độ xem công khai';
+        loginRow.style.display = 'flex';
+        logoutBtn.style.display = 'none';
+      }
+    }
+    function handleUnauthorizedAdmin() {
+      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+      adminRequired = true;
+      updateAdminUI();
+      showToast('🔒 Phiên Admin hết hạn hoặc mật khẩu sai. Vui lòng mở khóa lại trong ⚙️.', 'warn');
+    }
+    async function initAdminAuth() {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/auth/status`);
+        if (res.ok) {
+          const data = await res.json();
+          adminRequired = Boolean(data.admin_required);
+          // Nếu có token cũ trong sessionStorage, kiểm tra còn hợp lệ không
+          if (adminRequired && getAdminToken()) {
+            const v = await fetch(`${API_BASE}/api/v1/auth/verify`, { method: 'POST', headers: adminHeaders() });
+            if (!v.ok) sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+          }
+        }
+      } catch (_) { /* bỏ qua khi server chưa sẵn sàng */ }
+      updateAdminUI();
+    }
+    async function loginAdmin() {
+      const inp = document.getElementById('admin-password-input');
+      const pwd = (inp?.value || '').trim();
+      if (!pwd) {
+        showToast('Vui lòng nhập mật khẩu Admin', 'warn');
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/auth/verify`, {
+          method: 'POST',
+          headers: { 'X-Admin-Token': pwd }
+        });
+        if (!res.ok) {
+          showToast('❌ Mật khẩu Admin không đúng', 'warn');
+          return;
+        }
+        sessionStorage.setItem(ADMIN_STORAGE_KEY, pwd);
+        if (inp) inp.value = '';
+        updateAdminUI();
+        showToast('🔓 Đã mở khóa chế độ quản trị', 'info');
+      } catch (err) {
+        showToast(`Không kết nối được server: ${err.message}`, 'warn');
+      }
+    }
+    function logoutAdmin() {
+      sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+      updateAdminUI();
+      showToast('🔒 Đã khóa chế độ quản trị', 'info');
+    }
 
     // Biến toàn cục — map được gán sau khi window load
     let map, latestStations = [], activeRouteLayer = null, activeRouteShadow = null, pickMode = null;
@@ -1420,9 +1581,10 @@
       try {
         const res = await fetch(`${API_BASE}/api/v1/stations/${stationId}/config`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ installation_height_cm: val })
         });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           showToast(data.detail || `Lỗi cập nhật (HTTP ${res.status})`, 'warn');
@@ -1440,7 +1602,11 @@
     async function resetStationHeight(stationId) {
       if (!confirm('Khôi phục chiều cao lắp đặt mặc định cho trạm này?')) return;
       try {
-        const res = await fetch(`${API_BASE}/api/v1/stations/${stationId}/config/reset`, { method: 'POST' });
+        const res = await fetch(`${API_BASE}/api/v1/stations/${stationId}/config/reset`, {
+          method: 'POST',
+          headers: adminHeaders()
+        });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           showToast(data.detail || `Lỗi reset (HTTP ${res.status})`, 'warn');
@@ -1457,7 +1623,11 @@
     async function resetAllStationHeights() {
       if (!confirm('Khôi phục chiều cao lắp đặt mặc định cho tất cả trạm ảo?')) return;
       try {
-        const res = await fetch(`${API_BASE}/api/v1/stations/reset-heights`, { method: 'POST' });
+        const res = await fetch(`${API_BASE}/api/v1/stations/reset-heights`, {
+          method: 'POST',
+          headers: adminHeaders()
+        });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           showToast(data.detail || `Lỗi reset (HTTP ${res.status})`, 'warn');
@@ -1814,9 +1984,10 @@
       try {
         const res = await fetch(`${SIM_API}/start`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ scenario })
         });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
         showToast(`🧪 Đã bật mô phỏng: <b>${data.scenario_label}</b>`, 'info');
@@ -1829,7 +2000,8 @@
     async function stopSimulator() {
       document.getElementById('btn-sim-stop').disabled = true;
       try {
-        const res = await fetch(`${SIM_API}/stop`, { method: 'POST' });
+        const res = await fetch(`${SIM_API}/stop`, { method: 'POST', headers: adminHeaders() });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json();
         showToast(`⏹️ Đã dừng mô phỏng (${data.rounds_sent ?? 0} gói tin đã gửi)`, 'info');
       } catch (err) {
@@ -1844,7 +2016,8 @@
       const btn = document.getElementById('btn-sim-reset');
       btn.disabled = true;
       try {
-        const res = await fetch(`${SIM_API}/reset`, { method: 'POST' });
+        const res = await fetch(`${SIM_API}/reset`, { method: 'POST', headers: adminHeaders() });
+        if (res.status === 401) { handleUnauthorizedAdmin(); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
         showToast(`↺ Đã đặt lại mô phỏng: xóa ${data.deleted_logs ?? 0} bản ghi` +
@@ -1861,6 +2034,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      initAdminAuth();
       pollSimulatorStatus();
       setInterval(pollSimulatorStatus, SIM_POLL_MS);
     });

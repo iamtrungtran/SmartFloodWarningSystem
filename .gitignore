@@ -1,4 +1,6 @@
-# Môi trường ảo & cache Python
+# Môi trường ảo, biến môi trường bí mật & cache Python
+.env
+.env.local
 .venv/
 venv/
 env/

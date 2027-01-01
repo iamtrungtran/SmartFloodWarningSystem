@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: smart-flood-warning-system
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: TELEMETRY_API_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: DB_PATH
+        value: "flood_warning.db"
+      # Nếu nâng lên gói có Persistent Disk (Starter+), đổi DB_PATH thành /data/flood_warning.db
+      # và bỏ chú thích khối disk bên dưới để giữ dữ liệu sau mỗi lần restart:
+      # disk:
+      #   name: flood-db
+      #   mountPath: /data
+      #   sizeGB: 1
