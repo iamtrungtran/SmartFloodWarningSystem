@@ -11,6 +11,12 @@
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-EAB308?style=flat-square)](#ban-quyen)
 
+<br />
+
+<img src="assets/dashboard_overview.jpg" alt="Giao diện Dashboard thực tế Smart Flood Warning" width="100%" />
+
+<sub><em>Giao diện Web Dashboard thực tế tại khu vực trung tâm TP. Đà Nẵng: điều khiển định tuyến né ngập, cảnh báo gần đây, dự báo mưa Open-Meteo, bản đồ trạng thái trạm trực tiếp và bảng cấu hình trạm/mô phỏng.</em></sub>
+
 </div>
 
 ---
@@ -21,7 +27,7 @@
 - [Tính năng chính](#tinh-nang)
 - [Kiến trúc hệ thống](#kien-truc)
 - [Thuật toán cốt lõi](#thuat-toan)
-- [Phần cứng & Cấu hình trạm ESP32](#phan-cung)
+- [Nguyên mẫu phần cứng & Cấu hình trạm ESP32](#phan-cung)
 - [Cấu trúc dự án](#cau-truc)
 - [Cài đặt cục bộ & Triển khai Cloud](#cai-dat)
 - [Danh mục API](#api)
@@ -68,14 +74,11 @@
 <a id="kien-truc"></a>
 ## 🏗️ Kiến trúc hệ thống
 
-```mermaid
-flowchart LR
-    A["ESP32 + JSN-SR04T<br/>(Median 5 mẫu, lọc 20–400 cm)"] -- "HTTPS POST + X-API-Key<br/>mỗi 5s" --> B["FastAPI Server (main.py)<br/>Lọc nhiễu 2 tầng · Auth · Routing"]
-    B <--> C[("SQLite WAL<br/>stations · water_logs")]
-    B <-- "Alternatives GeoJSON" --> D["OSRM Public API<br/>(OpenStreetMap)"]
-    B <-- "REST API (Polling 8s)<br/>+ X-Admin-Token" --> E["Web Dashboard (index.html)<br/>Leaflet.js · Sparkline · Feed"]
-    E <-- "Dự báo mưa 6h" --> F["Open-Meteo API"]
-```
+<div align="center">
+  <img src="assets/architecture.jpg" alt="Sơ đồ kiến trúc hệ thống 3 tầng" width="95%" />
+  <br />
+  <sub><em>Kiến trúc 3 tầng: Tầng cảm biến (ESP32) → Tầng tiếp nhận & xử lý (FastAPI + SQLite WAL) → Tầng trình bày (Leaflet.js, OSRM, Open-Meteo).</em></sub>
+</div>
 
 ---
 
@@ -84,28 +87,45 @@ flowchart LR
 
 ### 1. Bộ lọc chống nhiễu hai tầng (Telemetry Pipeline)
 
-```mermaid
-flowchart TD
-    A["Gói tin mới (flood_depth d)"] --> B{"|d - median(5 log gần nhất)| > 40 cm?"}
-    B -- "Có (Spike)" --> C["Trả IGNORED_SPIKE<br/>(Không ghi DB)"]
-    B -- "Không" --> D{"Mức mới leo thang<br/>so với lần đo trước?"}
-    D -- "Không / Hạ mức" --> E["Ghi DB & áp mức mới ngay"]
-    D -- "Có" --> F{"Đủ 2 lần liên tiếp vượt<br/>ngưỡng + biên 2 cm?"}
-    F -- "Có" --> G["Ghi DB & nâng mức cảnh báo"]
-    F -- "Chưa đủ" --> H["Ghi DB & giữ mức cũ<br/>(chờ xác nhận)"]
-```
+Cảm biến siêu âm giá rẻ thường gặp nhiễu đột biến (spike), dao động quanh ngưỡng (flapping) và vùng mù vật lý `< 20 cm`. Mỗi gói tin gửi về máy chủ đều đi qua quy trình lọc hai tầng:
+
+<div align="center">
+  <img src="assets/anti_noise_flowchart.jpg" alt="Lưu đồ xử lý telemetry với hai tầng chống nhiễu" width="75%" />
+</div>
 
 ### 2. Định tuyến thông minh né ngập (OSRM + Haversine)
-1. Lọc các trạm đang `online` và ở mức `CRITICAL`.
-2. Gán bán kính vùng cấm theo loại phương tiện (`50 m` / `70 m` / `90 m`).
-3. Gọi bất đồng bộ OSRM (`alternatives=3`, `overview=full`, `geometries=geojson`).
-4. Kiểm tra từng điểm tọa độ tuyến bằng khoảng cách **Haversine** với từng vùng ngập (`O(P × F)`, `< 1 ms`).
-5. Trả về tuyến an toàn ngắn nhất; nếu mọi tuyến đều bị chặn, trả về tuyến ngắn nhất kèm `is_safe: false` và cảnh báo.
+
+Các trạm đang `online` và ở mức `CRITICAL` được mô hình hóa thành vùng cấm tròn theo từng loại xe để kiểm tra trực tiếp trên hình học GeoJSON từ OSRM:
+
+<div align="center">
+  <img src="assets/routing_algorithm.jpg" alt="Thuật toán định tuyến né ngập và khái niệm lọc tuyến" width="95%" />
+</div>
+
+### 3. Minh họa cảnh báo & định tuyến thực tế
+
+<div align="center">
+  <img src="assets/dashboard_flood_alert.jpg" alt="Cảnh báo ngập mức nguy hiểm trên bản đồ" width="95%" />
+  <br />
+  <sub><em>Trạng thái cảnh báo ngập: marker đổi màu vàng/đỏ, vòng tròn vùng ảnh hưởng (60 m / 90 m), popup chi tiết và thông báo Toast tức thời.</em></sub>
+</div>
+
+<br />
+
+| ✅ Tuyến đường an toàn (né vùng ngập) | ⚠️ Tuyến dự phòng có cảnh báo |
+| :---: | :---: |
+| ![Định tuyến an toàn né vùng ngập](assets/routing_safe.jpg) | ![Định tuyến dự phòng có cảnh báo](assets/routing_warning.jpg) |
+| *Tự động chọn lộ trình thực tế tránh 3 vùng ngập đỏ (`1.76 km`, `~2.1 phút`).* | *Khi không còn tuyến sạch hoàn toàn, trả tuyến ngắn nhất kèm cảnh báo thay vì từ chối phục vụ.* |
 
 ---
 
 <a id="phan-cung"></a>
-## 🔧 Phần cứng & Cấu hình trạm ESP32
+## 🔧 Nguyên mẫu phần cứng & Cấu hình trạm ESP32
+
+<div align="center">
+  <img src="assets/hardware_prototype.jpg" alt="Ảnh thực nghiệm trạm cảm biến ESP32 và Serial Monitor" width="95%" />
+  <br />
+  <sub><em>(a) Hộp bảo vệ tích hợp đầu dò siêu âm chống nước JSN-SR04T; (b) Mạch ESP32 & dây nối bên trong; (c) Serial Monitor xác nhận gửi telemetry thành công về máy chủ FastAPI.</em></sub>
+</div>
 
 ### Danh mục linh kiện (ước tính ~380.000 VNĐ/trạm)
 
@@ -137,6 +157,7 @@ Một số lô mạch `RCWL-1655` bị lệch bộ chia xung nhịp 3× khiến 
 
 ```text
 Smart_Flood_Warning_System/
+├── assets/                      # Hình ảnh minh họa giao diện, kiến trúc, thuật toán & phần cứng
 ├── esp32_station/
 │   └── esp32_station.ino        # Firmware ESP32 đọc JSN-SR04T, gửi HTTPS + X-API-Key
 ├── main.py                      # Backend FastAPI, lọc nhiễu 2 tầng, định tuyến OSRM, Auth & Simulator
@@ -246,6 +267,12 @@ Truy cập:
 ## 📊 Kết quả kiểm thử & Đánh giá
 
 ### 1. Hiệu quả thuật toán chống nhiễu hai tầng (Monte-Carlo: 300 lượt × 600 gói tin)
+
+<div align="center">
+  <img src="assets/montecarlo_results.jpg" alt="Biểu đồ so sánh hiệu quả chống cảnh báo giả và độ trễ phát hiện" width="90%" />
+</div>
+
+<br />
 
 | Kịch bản nhiễu | Không lọc | Chỉ lọc Spike (Tầng 1) | Hai tầng đầy đủ |
 | :--- | ---: | ---: | ---: |
