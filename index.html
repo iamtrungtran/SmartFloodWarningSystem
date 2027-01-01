@@ -57,9 +57,6 @@
       z-index: 0;
     }
 
-    /* ═══════════════════════════════════════════════════
-       LEFT CONTROL PANEL (Thanh điều khiển trái)
-       ═══════════════════════════════════════════════════ */
     #control-panel {
       width: 280px;
       background: linear-gradient(180deg, #1e293b 0%, #1a2332 100%);
@@ -102,11 +99,6 @@
       gap: 10px;
       padding: 16px;
       flex-shrink: 0;
-    }
-
-    /* Header được ẩn */
-    header {
-      display: none;
     }
 
     .btn {
@@ -697,13 +689,6 @@
       to { opacity: 0; height: 0; padding: 0; margin: 0; }
     }
 
-    /* ── Sidebar danh sách trạm bên trong control-panel ── */
-    #station-sidebar {
-      flex: 1;
-      overflow-y: auto;
-      border-top: 1px solid rgba(154, 205, 50, 0.2);
-      min-height: 0;
-    }
     .sidebar-dot {
       width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
       box-shadow: 0 0 6px currentColor;
@@ -714,9 +699,6 @@
     }
     .sidebar-sparkline-wrap { width: 100%; height: 34px; }
 
-    /* ═══════════════════════════════════════════════════
-       SETTINGS (icon bánh răng góc phải dưới bản đồ)
-       ═══════════════════════════════════════════════════ */
     #settings-fab {
       position: absolute;
       bottom: 20px;
@@ -877,7 +859,8 @@
     }
     .sidebar-config-row {
       display: flex; gap: 6px; margin-top: 2px; align-items: center;
-    }    .sidebar-height-input {
+    }
+    .sidebar-height-input {
       flex: 1; padding: 5px 8px; border-radius: 4px;
       background: rgba(51, 65, 85, 0.6);
       color: var(--slate-100);
@@ -942,15 +925,6 @@
       background: rgba(154, 205, 50, 0.12);
     }
 
-    /* Custom scrollbar cho sidebar */
-    #station-sidebar::-webkit-scrollbar { width: 6px; }
-    #station-sidebar::-webkit-scrollbar-track { background: transparent; }
-    #station-sidebar::-webkit-scrollbar-thumb {
-      background: rgba(154, 205, 50, 0.3); border-radius: 3px;
-    }
-    #station-sidebar::-webkit-scrollbar-thumb:hover { background: var(--avocado-primary); }
-
-    /* Vehicle select styling */
     #vehicle-select {
       width: 100%;
       padding: 8px 12px; border-radius: 8px;
@@ -969,7 +943,6 @@
 </head>
 <body>
 
-  <!-- ═══════════ THANH ĐIỀU KHIỂN TRÁI ═══════════ -->
   <aside id="control-panel">
     <div class="title-box">
       <h1>🌊 Smart Flood Warning</h1>
@@ -986,7 +959,6 @@
       <button class="btn btn-route" onclick="calculateSmartRoute()">
         ⚡ Định Tuyến Né Ngập
       </button>
-      <!-- Dropdown phương tiện -->
       <select id="vehicle-select">
         <option value="motorcycle">🏍️ Xe Máy (Né 50m)</option>
         <option value="car">🚗 Ô Tô (Né 70m)</option>
@@ -994,10 +966,7 @@
       </select>
     </div>
 
-    <!-- Vùng tính năng bổ sung -->
     <div id="panel-features-slot">
-
-      <!-- Feed cảnh báo -->
       <section class="panel-card" id="alert-card">
         <div class="panel-card-header">
           <span>🔔 Cảnh Báo Gần Đây</span>
@@ -1008,7 +977,6 @@
         </div>
       </section>
 
-      <!-- Thời tiết & dự báo mưa -->
       <section class="panel-card" id="weather-card">
         <div class="panel-card-header">
           <span>🌦️ Thời Tiết Đà Nẵng</span>
@@ -1018,23 +986,19 @@
           <div class="weather-loading">Đang tải dữ liệu thời tiết...</div>
         </div>
       </section>
-
     </div>
 
-    <!-- Chỉ báo trạng thái kết nối & thời gian refresh -->
     <div id="refresh-indicator">
       <div id="refresh-dot" class="stale"></div>
       <span id="refresh-label">Chờ kết nối server...</span>
     </div>
   </aside>
 
-  <!-- ═══════════ VÙNG BẢN ĐỒ ═══════════ -->
   <div id="main-area">
     <div id="map"></div>
 
     <button id="settings-fab" title="Trạm quan trắc &amp; cấu hình thông số" onclick="toggleSettingsPanel(event)">⚙️</button>
 
-    <!-- Popover cấu hình ẩn: gồm thông tin trạm + chiều cao lắp đặt -->
     <div id="settings-panel">
       <div id="settings-panel-header">
         <span>📊 Trạm Quan Trắc &amp; Cấu Hình</span>
@@ -1044,7 +1008,6 @@
         Trạng thái từng trạm và khoảng cách từ đầu dò cảm biến xuống mặt đường.
       </div>
       <div id="settings-panel-body">
-        <!-- Khối mở khóa Admin (chỉ hiện khi server bật ADMIN_PASSWORD) -->
         <div id="admin-auth-box" class="admin-auth-box" style="display:none;">
           <div class="admin-auth-title">
             <span id="admin-auth-status">🔒 Chế độ xem công khai</span>
@@ -1056,7 +1019,6 @@
             <button class="admin-auth-btn" onclick="loginAdmin()">Mở khóa</button>
           </div>
         </div>
-        <!-- Mô phỏng trạm ảo -->
         <section class="panel-card" id="sim-card" style="margin: 0 8px 10px; border-radius: 8px;">
           <div class="panel-card-header">
             <span>🧪 Mô Phỏng Trạm Ảo</span>
@@ -1284,7 +1246,6 @@
             .addTo(map).bindPopup(popup);
         }
 
-        // ── Vẽ vùng ngập circle (Hạng mục 2) ──
         const curr = st.alert_level;
         if (curr === 'CRITICAL') {
           // Vùng nguy hiểm: đỏ, bán kính 90m
@@ -1351,7 +1312,7 @@
         const data = await res.json();
         latestStations = data.stations;
         renderStationMarkers(latestStations);
-        renderSidebar(latestStations);
+        renderSettingsList(latestStations);
         refreshSparklines(latestStations);
         const offCnt  = latestStations.filter(s=>s.connection_status==='offline').length;
         const critCnt = latestStations.filter(s=>s.alert_level==='CRITICAL').length;
@@ -1364,7 +1325,6 @@
       }
     }
 
-    // ── 2. Khởi tạo Leaflet SAU KHI load xong (fix bản đồ đen) ──
     window.addEventListener('load', function () {
       map = L.map('map').setView([16.060, 108.219], 14);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1427,10 +1387,7 @@
       }
     }
 
-    // ══════════════════════════════════════════════════════
-    // HẠNG MỤC 4 (1/2): Sparkline + Sidebar
-    // ══════════════════════════════════════════════════════
-    const SPARKLINE_HISTORY = {}; // { station_id: [depth...] }
+    const SPARKLINE_HISTORY = {};
 
     function drawSparkline(canvas, values) {
       if (!canvas || values.length < 2) return;
@@ -1462,17 +1419,9 @@
       ctx.beginPath(); ctx.arc(lastX, lastY, 2.2, 0, Math.PI*2); ctx.fill();
     }
 
-    // Giữ giá trị đang gõ dở, tránh bị chu kỳ refresh 8s xoá mất
     const HEIGHT_DRAFT = {};
-
-    // Chỉ các trạm ảo thử nghiệm mới có chiều cao mặc định để reset
     const RESETTABLE_STATIONS = new Set(['ST_01', 'ST_02', 'ST_03']);
 
-    function renderSidebar(stations) {
-      renderSettingsList(stations);
-    }
-
-    // ── Popover ⚙️: gộp thông tin trạm + cấu hình chiều cao lắp đặt ──
     function renderSettingsList(stations) {
       const list = document.getElementById('settings-stations-list');
       if (!list) return;
@@ -1655,12 +1604,9 @@
       }
     }
 
-    // ══════════════════════════════════════════════════════
-    // FEED CẢNH BÁO (panel trái)
-    // ══════════════════════════════════════════════════════
-    const ALERT_FEED_MAX = 25;   // số sự kiện giữ lại tối đa
-    let alertFeed = [];          // {stationId, name, lat, lng, level, text, time}
-    let alertFeedCount = 0;      // tổng số sự kiện đã ghi nhận (kể cả đã rơi khỏi danh sách)
+    const ALERT_FEED_MAX = 25;
+    let alertFeed = [];
+    let alertFeedCount = 0;
 
     function pushAlertEvent(st, prevLevel, level, isInitial) {
       let text;
@@ -1728,11 +1674,8 @@
       });
     }
 
-    // ══════════════════════════════════════════════════════
-    // THỜI TIẾT & DỰ BÁO MƯA (Open-Meteo, không cần API key)
-    // ══════════════════════════════════════════════════════
-    const WEATHER_LAT = 16.060, WEATHER_LNG = 108.219;   // Đà Nẵng
-    const WEATHER_REFRESH_MS = 15 * 60 * 1000;           // 15 phút
+    const WEATHER_LAT = 16.060, WEATHER_LNG = 108.219;
+    const WEATHER_REFRESH_MS = 15 * 60 * 1000;
 
     // WMO weather code → mô tả + emoji
     function describeWeatherCode(code) {
@@ -1807,8 +1750,7 @@
       const sumMM     = next6.reduce((s, h) => s + h.mm, 0);
       const maxProb   = Math.max(0, ...next6.map(h => h.prob));
 
-      // Đánh giá rủi ro ngập dựa trên lượng mưa 6 giờ tới
-      let risk, riskCls, riskIcon, riskText;
+      let risk, riskIcon, riskText;
       if (sumMM >= 40 || maxMM >= 15) {
         risk = 'high'; riskIcon = '🔴';
         riskText = '<b>Nguy cơ ngập cao.</b> Mưa rất lớn trong vài giờ tới — theo dõi sát các trạm và hạn chế di chuyển qua vùng trũng.';
@@ -1866,9 +1808,6 @@
       setInterval(() => fetchWeather(false), WEATHER_REFRESH_MS);
     });
 
-    // ══════════════════════════════════════════════════════
-    // HẠNG MỤC 5+6: Smart Routing qua NetworkX backend
-    // ══════════════════════════════════════════════════════
     async function calculateSmartRoute() {
       const badge = document.getElementById("route-badge");
       const guide = document.getElementById("guide-text");
@@ -1909,11 +1848,7 @@
         if (activeRouteLayer) { map.removeLayer(activeRouteLayer); activeRouteLayer = null; }
         if (activeRouteShadow) { map.removeLayer(activeRouteShadow); activeRouteShadow = null; }
 
-        // Vẽ tuyến (coordinates là [lng, lat] → Leaflet cần [lat, lng])
         const latlngs = data.coordinates.map(c => [c[1], c[0]]);
-
-        // Vẽ shadow route (glow effect) + tuyến chính màu xanh bơ
-        if (activeRouteShadow) { map.removeLayer(activeRouteShadow); }
         activeRouteShadow = L.polyline(latlngs, {
           color: data.is_safe ? '#9ACD32' : '#eab308',
           weight: 12, opacity: 0.25, lineJoin: 'round', lineCap: 'round'
@@ -1944,10 +1879,8 @@
       }
     }
 
-    // ═══════════ SIMULATOR TRẠM ẢO (demo phòng thi) ═══════════
     const SIM_API = API_BASE + "/api/v1/simulator";
     const SIM_POLL_MS = 3000;
-    let simWasRunning = false;
 
     function renderSimulatorState(s) {
       const running = !!s.running;
@@ -1966,9 +1899,7 @@
       if (s.last_error) label += ` ⚠️ ${s.last_error}`;
       document.getElementById('sim-status-label').textContent = label;
 
-      // Simulator vừa gửi dữ liệu → làm mới bản đồ nhanh hơn chu kỳ 8s
       if (running) fetchAndUpdateStations();
-      simWasRunning = running;
     }
 
     async function pollSimulatorStatus() {

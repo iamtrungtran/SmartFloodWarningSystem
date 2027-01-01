@@ -35,3 +35,8 @@ PROMPT_CANVA_AI.md
 simulator.py
 danang_roads.json
 test_routing_payload.json
+
+# Firmware ESP32 chứa thông tin WiFi / API Key thực tế (KHÔNG upload lên GitHub)
+esp32_station/esp32_station (Using Real, Dont Upload).ino
+esp32_station/*Dont Upload*.ino
+esp32_station/*Using Real*.ino
