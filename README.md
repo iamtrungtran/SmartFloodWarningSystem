@@ -9,7 +9,7 @@
 [![ESP32](https://img.shields.io/badge/ESP32-Arduino%20C++-E7352C?style=flat-square&logo=espressif&logoColor=white)](https://www.espressif.com/)
 [![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=flat-square&logo=leaflet&logoColor=white)](https://leafletjs.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-EAB308?style=flat-square)](#ban-quyen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-EAB308?style=flat-square)](LICENSE)
 
 <br />
 
@@ -168,6 +168,7 @@ Smart_Flood_Warning_System/
 ├── render.yaml                  # Blueprint triển khai nhanh trên Render
 ├── .env.example                 # Mẫu biến môi trường (Admin password, Telemetry API key, DB path)
 ├── .gitignore                   # Loại trừ file bí mật, DB runtime và bản sketch dùng thật
+├── LICENSE                      # Giấy phép MIT License
 └── README.md                    # Tài liệu dự án
 ```
 
@@ -303,7 +304,7 @@ Truy cập:
 
 Copyright © 2026 **Smart Flood Warning & Safe Routing System**.
 
-Dự án được phát hành theo giấy phép **MIT License**.
+Dự án được phát hành theo giấy phép **[MIT License](LICENSE)**.
 - Dữ liệu bản đồ nền thuộc về [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
 - Dịch vụ định tuyến sử dụng [OSRM (Open Source Routing Machine)](https://project-osrm.org/).
 - Dữ liệu dự báo thời tiết cung cấp bởi [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
